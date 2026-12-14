@@ -1,0 +1,3 @@
+id,claim,check,fires_if_true
+C1,Two cotton mills asked for 90 days to pay,dso_rise,yes
+C2,Sales increase reflects normal demand not quarter-end timing,quarter_end_spike,no

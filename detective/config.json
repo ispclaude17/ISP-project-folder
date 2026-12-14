@@ -1,0 +1,13 @@
+{
+  "_note": "PLACEHOLDER thresholds. Replace with the bank's own limits before real use.",
+  "thresholds": {
+    "receivables_growth_minus_sales_growth_points": 10,
+    "dso_rise_days": 5
+  },
+  "quarter_end_words": ["jumped", "spike", "surge"],
+  "next_checks": {
+    "growth_gap": "Ask for the aged debtors list and find which customers account for the rise in receivables.",
+    "dso_rise": "Ask for invoices and payment dates for the largest customers, and confirm the payment terms that were agreed.",
+    "quarter_end_spike": "Compare invoice dates with delivery records for sales booked in the last two weeks of the quarter, and check returns booked afterwards."
+  }
+}
