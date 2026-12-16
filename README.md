@@ -13,4 +13,4 @@ The second idea is an Invoice and Payment Reconciliation Agent. This agent will 
 The third idea is a Financial Health Assessment Agent for Small Businesses. This agent will analyse revenue, expenses and cash flow to help business owners understand their financial position. It could identify potential financial risks and highlight areas where businesses could improve their financial management.
 
 Final Topic 
- - to be decided
+# Small Business Onboarding Checker
