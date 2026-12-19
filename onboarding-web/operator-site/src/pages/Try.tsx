@@ -6,6 +6,7 @@ import { activeAliases, loadDecisions } from '../lib/rules'
 import { AuthUser } from '../lib/auth'
 import { btn, Card, Label, Page, PageHead, StatusPill } from '../ui'
 import { VerificationEvidence } from '../components/VerificationEvidence'
+import { RuleScreens } from '../components/RuleScreens'
 import { Check, colLabel, modelStepText } from '../lib/verification'
 import { listRuns, loadChecks, RunRow, worstGrade } from '../lib/verificationApi'
 
@@ -187,7 +188,7 @@ function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
         <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
       </div>
       <div className="mt-6 text-sm">
-        <p className="text-[#191919]/70">{modelStepText(run.model_step)}</p>
+        <p className="text-[#191919]/70">{modelStepText(run.model_step)} Rule set version {run.rule_set_version ?? 0}.</p>
         {(run.flags ?? []).length > 0 && <div className="mt-3 border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-[10px] uppercase tracking-widest text-amber-800">Flags from Intake, unchanged</p>
           {run.flags.map((f, i) => <p key={i} className="mt-1"><span className="font-mono text-[13px]">{f.code}</span> · {f.subject}{f.documents?.length ? ` (${f.documents.map(colLabel).join(', ')})` : ''}</p>)}
@@ -204,7 +205,7 @@ function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
 
 export default function Workspace({ user }: { user: AuthUser | null }) {
   const [open, setOpen] = useState<string | null>(null)
-  const [tab, setTab] = useState<'open' | 'closed'>('open')
+  const [tab, setTab] = useState<'open' | 'closed' | 'rules'>('open')
   const [saved, setSaved] = useState<Record<string, Closed>>(load)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1500); return () => clearInterval(t) }, [])
@@ -236,13 +237,14 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
     <Page>
       <PageHead label="Workspace" title="Case queue" intro="Open a case to see the evidence, acknowledge each flag, and decide. The checks are already done when you open it." />
       <div className="flex gap-2 mb-4">
-        {(['open', 'closed'] as const).map((t) => (
+        {(['open', 'closed', 'rules'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize transition-all duration-200 ${tab === t ? 'bg-[#191919] text-white' : 'bg-[#F4F3F3] hover:bg-[#eaeaea]'}`}>
-            {t} ({SAMPLES.filter((a) => (t === 'open' ? !closedOf(a) : !!closedOf(a))).length})
+            {t === 'rules' ? 'Rules' : `${t} (${SAMPLES.filter((a) => (t === 'open' ? !closedOf(a) : !!closedOf(a))).length})`}
           </button>
         ))}
       </div>
-      <div className="border border-gray-200 overflow-x-auto">
+      {tab === 'rules' && <RuleScreens />}
+      {tab !== 'rules' && <div className="border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
           <thead className="bg-[#F4F3F3] text-left text-[11px] uppercase tracking-wider text-[#191919]/50">
             <tr><th className="px-4 py-3 font-medium">Case</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Submitted</th><th className="px-4 py-3 font-medium">Officer</th><th className="px-4 py-3 font-medium">{tab === 'open' ? 'Check result' : 'Decision'}</th></tr>
@@ -272,7 +274,7 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
             {list.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-[#191919]/50">Nothing here.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </div>}
     </Page>
   )
 }

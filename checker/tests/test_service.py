@@ -292,3 +292,15 @@ def test_a_recheck_needs_a_run_that_was_handed_over() -> None:
     with pytest.raises(ServiceError) as caught:
         handle_recheck(store, "case-1", sharma_registry(), lambda: TODAY)
     assert caught.value.http_status == 409
+
+
+def test_the_rule_set_in_force_is_used_and_its_version_is_stored_with_the_result() -> None:
+    from checker.verification.rules import RuleSet
+
+    store = FakeStore()
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+
+    handle_submit(store, "case-1", sharma_registry(), lambda: TODAY, None, RuleSet(7, ()))
+
+    assert store.verifications[0][2].rule_set_version == 7

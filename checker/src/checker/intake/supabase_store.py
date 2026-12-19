@@ -120,6 +120,7 @@ class SupabaseStore:
             json={
                 "case_id": case.id, "run": case.run, "attempt": attempt, "as_of": result.as_of.isoformat(),
                 "business_name": case.business_name, "business_type": case.business_type, "model_step": result.model_step,
+                "rule_set_version": result.rule_set_version, "declared_people": [p["name"] for p in case.people],
                 "flags": [dataclasses.asdict(f) for f in result.flags],
             },
         )
@@ -130,7 +131,7 @@ class SupabaseStore:
                 "run_id": run_id, "position": i, "check_id": c.id, "group_name": c.group, "label": c.label, "tag": c.tag,
                 "status": c.status, "why": c.why, "values": c.values, "similarity": c.similarity,
                 "citations": [dataclasses.asdict(x) for x in c.citations], "partly": c.partly_confirmed,
-                "retries": c.retries, "model_flag": c.model_flag,
+                "retries": c.retries, "model_flag": c.model_flag, "applied_rules": [dataclasses.asdict(a) for a in c.applied_rules],
             }
             for i, c in enumerate(result.checks)
         ]

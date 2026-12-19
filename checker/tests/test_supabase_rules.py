@@ -13,7 +13,7 @@ import pgserver
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-ALICE, BOB, STAFF = (str(uuid.uuid4()) for _ in range(3))
+ALICE, BOB, STAFF, VIEWER = (str(uuid.uuid4()) for _ in range(4))
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,9 @@ def db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[psycopg.Connection]
     conn.execute((ROOT / "supabase" / "01-intake-schema.sql").read_text())
     conn.execute((ROOT / "supabase" / "02-verification-schema.sql").read_text())
     conn.execute((ROOT / "supabase" / "03-seed-registry.sql").read_text())
-    conn.execute("insert into intake_staff values (%s)", (STAFF,))
+    conn.execute((ROOT / "supabase" / "04-rules-schema.sql").read_text())
+    conn.execute("insert into intake_staff (user_id) values (%s)", (STAFF,))
+    conn.execute("insert into intake_staff (user_id, role) values (%s, 'viewer')", (VIEWER,))
     yield conn
     conn.close()
     server.cleanup()
@@ -257,3 +259,73 @@ def test_the_verification_model_cap_is_its_own_counter_and_only_the_service_may_
         as_user(db, ALICE).execute("select verification_take_call('2031-01-01', 99)")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         as_user(db, STAFF).execute("select * from verification_model_calls")
+
+
+def test_rules_and_versions_can_be_read_by_staff_only_and_written_by_the_service_only(db: psycopg.Connection) -> None:
+    svc = as_user(db, None, "service_role")
+    svc.execute("insert into verification_rules (id, type, find_text, replace_text, field_kind, status) values ('R-T1', 'abbreviation', 'a', 'b', 'name', 'approved')")
+    svc.execute("insert into verification_rule_versions (number, action, rule_id, who, why, rules) values (9001, 'approve', 'R-T1', 'Priya', 'ok', '[]')")
+
+    assert as_user(db, STAFF).execute("select count(*) from verification_rules where id = 'R-T1'").fetchone() == (1,)
+    assert as_user(db, STAFF).execute("select count(*) from verification_rule_versions where number = 9001").fetchone() == (1,)
+    for who in (ALICE, None):
+        assert as_user(db, who).execute("select count(*) from verification_rules").fetchone() == (0,)
+        assert as_user(db, who).execute("select count(*) from verification_rule_versions").fetchone() == (0,)
+    for table in ("verification_rules", "verification_rule_versions"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            as_user(db, STAFF).execute(f"delete from {table}")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, STAFF).execute("update verification_rules set status = 'approved'")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, STAFF).execute("insert into verification_rules (id, type, find_text, replace_text, field_kind, status) values ('R-T2', 'abbreviation', 'a', 'b', 'name', 'approved')")
+
+
+def test_the_database_only_accepts_types_scopes_and_statuses_from_the_closed_lists(db: psycopg.Connection) -> None:
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    bad = [("regex", "name", "approved"), ("abbreviation", "everything", "approved"), ("abbreviation", "name", "verified")]
+    for type_, kind, status in bad:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            svc().execute("insert into verification_rules (id, type, find_text, replace_text, field_kind, status) values ('R-bad', %s, 'a', 'b', %s, %s)", (type_, kind, status))
+
+
+def test_a_rule_set_version_is_never_changed_or_deleted_and_needs_a_reason(db: psycopg.Connection) -> None:
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    svc().execute("insert into verification_rule_versions (number, action, rule_id, who, why, rules) values (9002, 'approve', 'R-T1', 'Priya', 'ok', '[]')")
+
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update verification_rule_versions set why = 'changed' where number = 9002")
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("delete from verification_rule_versions where number = 9002")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        svc().execute("insert into verification_rule_versions (number, action, rule_id, who, why, rules) values (9003, 'approve', 'R-T1', 'Priya', '  ', '[]')")
+
+
+def test_a_stored_run_and_its_checks_can_never_be_overwritten(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    run = svc().execute("insert into verification_runs (case_id, run, attempt, as_of, business_name, business_type, rule_set_version) values (%s, 7, 1, now(), 'x', 'llp', 2) returning id", (case,)).fetchone()
+    assert run is not None
+    svc().execute("insert into verification_checks (run_id, position, check_id, group_name, label, tag, status, why) values (%s, 0, 'c', 'g', 'l', 'bank', 'verified', 'ok')", (run[0],))
+
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update verification_runs set rule_set_version = 5 where id = %s", (run[0],))
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update verification_checks set status = 'mismatch' where run_id = %s", (run[0],))
+
+
+def test_analysts_are_marked_by_a_role_on_the_staff_table(db: psycopg.Connection) -> None:
+    assert as_user(db, STAFF).execute("select is_intake_analyst()").fetchone() == (True,)
+    assert as_user(db, VIEWER).execute("select is_intake_analyst()").fetchone() == (False,)
+    assert as_user(db, VIEWER).execute("select is_intake_staff()").fetchone() == (True,)
+    assert as_user(db, ALICE).execute("select is_intake_analyst()").fetchone() == (False,)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        as_user(db, None, "service_role").execute("insert into intake_staff (user_id, role) values (%s, 'boss')", (str(uuid.uuid4()),))

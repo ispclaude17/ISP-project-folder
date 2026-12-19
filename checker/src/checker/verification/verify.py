@@ -19,6 +19,7 @@ from ..intake.models import ApplicationRecord, Conflict, Declared, Reading
 from .identifiers import HOLDER_LETTERS, STATE_NAMES, gstin_problem, pan_shape_ok, parse_date, problem, states_in
 from ..intake.model import DailyCapReached
 from .matching import normalise, similarity, status_for
+from .rules import RuleSet, compare
 from .model import FlagRequest, FlagRow, ModelRefused, VerificationModel
 from .models import Citation, CheckResult, VerificationResult
 from .registry import Registry, RegistryRecord, SourceUnavailable
@@ -93,7 +94,7 @@ def _look_up(registry: Registry, source: str, key: str, sleep: Callable[[float],
     return None, RETRIES, False
 
 
-def _registry(spec: dict[str, Any], r: Reading | None, registry: Registry, settings: Settings, check_id: str, label: str, sleep: Callable[[float], None]) -> CheckResult:
+def _registry(spec: dict[str, Any], r: Reading | None, registry: Registry, settings: Settings, check_id: str, label: str, sleep: Callable[[float], None], ctx: tuple[str, RuleSet]) -> CheckResult:
     key = _value(r, spec["key_field"]) if r else None
     if r is None or key is None:
         return _result(spec, label, check_id, "not_checked", "The document or value is not there to look up.")
@@ -113,10 +114,10 @@ def _registry(spec: dict[str, Any], r: Reading | None, registry: Registry, setti
     name = _value(r, spec["name_field"])
     if name is None:
         return _result(spec, label, check_id, "not_checked", "Record found, but the document has no name to compare.", citations=tuple(cites))
-    score = similarity(name, record.name)
-    status = status_for(score, settings.name_verified, settings.name_review)
-    why = {"verified": "Found, and the name agrees.", "needs_review": "Found, but the name is close, not identical."}.get(status, "Found, but the name differs.")
-    return _result(spec, label, check_id, status, why, values={_slot(r): name, column: record.name}, similarity=score, retries=retries, citations=tuple(cites))
+    cmp = compare([name, record.name], "name", _bands("name", settings), *ctx)
+    why = cmp.why or {"verified": "Found, and the name agrees.", "needs_review": "Found, but the name is close, not identical."}.get(cmp.status, "Found, but the name differs.")
+    return _result(spec, label, check_id, cmp.status, why, values={_slot(r): name, column: record.name}, similarity=cmp.score, retries=retries,
+                   citations=tuple(cites), applied_rules=cmp.applied)
 
 
 def _gather(readings: tuple[Reading, ...], fields: list[list[str]]) -> list[tuple[Reading, str, str]]:
@@ -132,17 +133,15 @@ def _bands(measure: str, s: Settings) -> tuple[float, float]:
     return (s.name_verified, s.name_review) if measure == "name" else (s.address_verified, s.address_review)
 
 
-def _agree(spec: dict[str, Any], found: list[tuple[Reading, str, str]], extra: list[tuple[str, str]], settings: Settings, label: str) -> CheckResult:
+def _agree(spec: dict[str, Any], found: list[tuple[Reading, str, str]], extra: list[tuple[str, str]], settings: Settings, label: str, ctx: tuple[str, RuleSet]) -> CheckResult:
     items = [(_slot(r), v) for r, _, v in found] + extra
     if len(items) < 2:
         return _result(spec, label, spec["id"], "not_checked", "Fewer than two values to compare.")
     measure = spec.get("measure", "name")
-    scores = [similarity(a[1], b[1]) for i, a in enumerate(items) for b in items[i + 1 :]]
-    low = min(scores)
-    status = status_for(low, *_bands(measure, settings))
-    why = {"verified": "All values agree.", "needs_review": "The values are close, not identical."}.get(status, "At least two values differ.")
-    return _result(spec, label, spec["id"], status, why, values=dict(items), similarity=low,
-                   citations=tuple(_cite(r, k) for r, k, _ in found))
+    cmp = compare([v for _, v in items], measure, _bands(measure, settings), *ctx)
+    why = cmp.why or {"verified": "All values agree.", "needs_review": "The values are close, not identical."}.get(cmp.status, "At least two values differ.")
+    return _result(spec, label, spec["id"], cmp.status, why, values=dict(items), similarity=cmp.score,
+                   citations=tuple(_cite(r, k) for r, k, _ in found), applied_rules=cmp.applied)
 
 
 def _not_applicable(record: ApplicationRecord | None) -> dict[str, str]:
@@ -299,7 +298,7 @@ def _person_name(spec: dict[str, Any], person: str, readings: tuple[Reading, ...
     return _result(spec, label, check_id, status, why, values=dict(items), similarity=low, citations=tuple(_cite(r, k) for r, k in docs))
 
 
-def verify(declared: Declared, readings: tuple[Reading, ...], *, as_of: date, registry: Registry, settings: Settings = Settings(), sleep: Callable[[float], None] = time.sleep, record: ApplicationRecord | None = None, model: VerificationModel | None = None) -> VerificationResult:
+def verify(declared: Declared, readings: tuple[Reading, ...], *, as_of: date, registry: Registry, settings: Settings = Settings(), sleep: Callable[[float], None] = time.sleep, record: ApplicationRecord | None = None, model: VerificationModel | None = None, rules: RuleSet = RuleSet()) -> VerificationResult:
     catalog = _catalog()
     declared_na = _not_applicable(record)
     out: list[CheckResult] = []
@@ -317,7 +316,7 @@ def verify(declared: Declared, readings: tuple[Reading, ...], *, as_of: date, re
                 suffix = f":{r.person}" if (spec.get("per_reading") and r and r.person) else ""
                 label = spec["label"] + (f" ({r.person})" if suffix and r else "")
                 check_id = spec["id"] + suffix
-                out.append(_format(spec, r, check_id, label) if kind == "format" else _registry(spec, r, registry, settings, check_id, label, sleep))
+                out.append(_format(spec, r, check_id, label) if kind == "format" else _registry(spec, r, registry, settings, check_id, label, sleep, (declared.business_type, rules)))
         elif kind == "contains_pan":
             out.append(_contains_pan(spec, readings))
         elif kind == "state_address":
@@ -337,19 +336,18 @@ def verify(declared: Declared, readings: tuple[Reading, ...], *, as_of: date, re
             else:
                 out.append(_result(spec, spec["label"], spec["id"], "not_checked", "No declared people."))
         elif kind == "agree":
-            out.append(_agree(spec, _gather(readings, catalog[spec["fields"]]), [], settings, spec["label"]))
+            out.append(_agree(spec, _gather(readings, catalog[spec["fields"]]), [], settings, spec["label"], (declared.business_type, rules)))
         elif kind == "declared_name":
             found = _gather(readings, catalog[spec["fields"]])
             if not found:
                 out.append(_result(spec, spec["label"], spec["id"], "not_checked", "No document name to compare with."))
             else:
-                scores = [similarity(declared.business_name, v) for _, _, v in found]
-                status = status_for(min(scores), settings.name_verified, settings.name_review)
-                why = {"verified": "The declared name agrees.", "needs_review": "The declared name is close, not identical."}.get(status, "The declared name differs.")
-                out.append(_result(spec, spec["label"], spec["id"], status, why,
+                cmp = compare([declared.business_name] + [v for _, _, v in found], "name", _bands("name", settings), declared.business_type, rules)
+                why = cmp.why or {"verified": "The declared name agrees.", "needs_review": "The declared name is close, not identical."}.get(cmp.status, "The declared name differs.")
+                out.append(_result(spec, spec["label"], spec["id"], cmp.status, why,
                                    values={"declared": declared.business_name, **{_slot(r): v for r, _, v in found}},
-                                   similarity=min(scores), citations=tuple(_cite(r, k) for r, k, _ in found)))
+                                   similarity=cmp.score, citations=tuple(_cite(r, k) for r, k, _ in found), applied_rules=cmp.applied))
     if record:
         out.extend(_conflict_check(c) for c in record.conflicts)
     checks, step = _model_step(tuple(out), model, settings)
-    return VerificationResult(as_of, checks, flags=record.flags if record else (), model_step=step)
+    return VerificationResult(as_of, checks, flags=record.flags if record else (), model_step=step, rule_set_version=rules.version)

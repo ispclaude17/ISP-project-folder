@@ -10,6 +10,8 @@ from .model import DailyCapReached, Model
 from .ocr import OcrEngine
 from ..verification import Registry
 from ..verification.model import VerificationModel
+from ..verification.rules import RuleSet
+from ..verification.rules_web import RulesDeps
 from .service import ServiceError, Store, handle_status, handle_submit, handle_upload
 
 
@@ -21,6 +23,7 @@ class Deps:
     ocr: OcrEngine | None
     registry: Registry
     flagger: VerificationModel | None = None
+    rules: Callable[[], RuleSet] = RuleSet
 
 
 def _body(raw: bytes) -> dict[str, Any]:
@@ -54,7 +57,7 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         if action == "status":
             return 200, handle_status(store, case_id)
         if action == "submit":
-            return 200, handle_submit(store, case_id, deps.registry, model=deps.flagger)
+            return 200, handle_submit(store, case_id, deps.registry, model=deps.flagger, rules=deps.rules())
         path = _text(data, "file_path")
         if not path.startswith(f"{case_id}/"):
             raise ServiceError("the file must be in this case's folder")
@@ -72,6 +75,8 @@ def deps_from_env() -> Deps:
 
     from ..verification import DownRegistry
     from ..verification.anthropic_flagger import AnthropicFlagger
+    from ..verification.lifecycle import RuleBook
+    from ..verification.supabase_rules import SupabaseRuleRepo
     from .anthropic_model import AnthropicModel
     from .ocr import RapidOcrEngine
     from .supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
@@ -88,5 +93,25 @@ def deps_from_env() -> Deps:
         model=AnthropicModel.from_env(counter=SupabaseCounter(url, service, client=http)),
         ocr=RapidOcrEngine(),
         registry=registry,
+        rules=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)).current(),
         flagger=AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
+    )
+
+
+def rules_deps_from_env() -> RulesDeps:
+    """Wire the rules screens' API. Staff-only: the role is read from the staff table, never from the browser."""
+    import httpx
+
+    from ..verification.anthropic_proposer import AnthropicProposer
+    from ..verification.lifecycle import RuleBook
+    from ..verification.supabase_rules import SupabaseRuleRepo, analyst_for, load_stored_runs
+    from .supabase_store import SupabaseCounter
+
+    url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    http = httpx.Client(timeout=30)
+    return RulesDeps(
+        analyst_for=lambda token: analyst_for(url, anon, service, token, http),
+        book=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)),
+        stored_runs=lambda: load_stored_runs(url, service, http),
+        proposer=AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
     )
