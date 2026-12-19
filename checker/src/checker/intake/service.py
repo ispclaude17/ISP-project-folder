@@ -14,6 +14,7 @@ from .explain import describe_flag
 from .model import Model
 from .models import ApplicationRecord, Declared, NotApplicable, Person, Reading
 from ..verification import Registry, Settings, VerificationResult, verify
+from ..verification.model import VerificationModel
 from .ocr import OcrEngine
 from .pack import Pack
 from .read import UploadedFile
@@ -64,7 +65,9 @@ class Store(Protocol):
     def save_upload(self, case_id: str, upload: StoredUpload) -> None: ...
     def handed_over(self, case_id: str, run: int) -> bool: ...
     def save_record(self, case_id: str, run: int, record: dict[str, Any]) -> None: ...
-    def save_verification(self, case: Case, result: VerificationResult) -> None: ...
+    def save_verification(self, case: Case, result: VerificationResult) -> int:
+        """Store a result as the next attempt for this case and run, and return that attempt number."""
+        ...
 
 
 def _declared(case: Case) -> Declared:
@@ -187,8 +190,18 @@ def handle_status(store: Store, case_id: str) -> dict[str, Any]:
     return {"status": "handed_over" if store.handed_over(case.id, case.run) else "open", "run": case.run, **summary}
 
 
+def _verify_and_store(
+    store: Store, case: Case, current: tuple[Reading, ...], record: ApplicationRecord, registry: Registry,
+    today: Callable[[], date], model: VerificationModel | None,
+) -> int:
+    result = verify(
+        _declared(case), current, as_of=today(), registry=registry, settings=Settings.from_env(os.environ), record=record, model=model
+    )
+    return store.save_verification(case, result)
+
+
 def handle_submit(
-    store: Store, case_id: str, registry: Registry, today: Callable[[], date] = date.today
+    store: Store, case_id: str, registry: Registry, today: Callable[[], date] = date.today, model: VerificationModel | None = None
 ) -> dict[str, Any]:
     case = _case(store, case_id)
     if store.handed_over(case.id, case.run):
@@ -201,7 +214,20 @@ def handle_submit(
     # Verification starts on its own once the record is handed over (ADR 0008). It never undoes the hand-over:
     # if it fails, the record stays handed over and only a code is logged (no values).
     try:
-        store.save_verification(case, verify(_declared(case), current, as_of=today(), registry=registry, settings=Settings.from_env(os.environ)))
+        _verify_and_store(store, case, current, record, registry, today, model)
     except Exception as err:
         logger.error("VERIFICATION_FAILED %s", type(err).__name__)
     return {"status": "handed_over", "run": case.run}
+
+
+def handle_recheck(
+    store: Store, case_id: str, registry: Registry, today: Callable[[], date] = date.today, model: VerificationModel | None = None
+) -> dict[str, Any]:
+    """A manual re-check of a handed-over run: a new attempt stored beside the old ones, which stay unchanged."""
+    case = _case(store, case_id)
+    if not store.handed_over(case.id, case.run):
+        raise ServiceError("this run has not been handed over yet", 409)
+    current, _ = _current(store.list_uploads(case.id))
+    record, _ = _summary(case, current)
+    attempt = _verify_and_store(store, case, current, record, registry, today, model)
+    return {"status": "rechecked", "run": case.run, "attempt": attempt}

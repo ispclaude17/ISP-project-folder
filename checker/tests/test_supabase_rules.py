@@ -216,7 +216,7 @@ def test_the_pretend_registry_cannot_be_read_by_applicants_or_staff_from_the_sit
     as_user(db, None, "service_role").execute("insert into registry_pan values ('ZZZZZ9999Z', 'pan-x', 'MADE UP')")
 
     for who in (ALICE, STAFF):
-        for table in ("registry_pan", "registry_gstin"):
+        for table in ("registry_pan", "registry_gstin", "registry_registration"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 as_user(db, who).execute(f"select * from {table}")
 
@@ -227,5 +227,33 @@ def test_the_seed_holds_exactly_the_records_the_sharma_demo_set_needs(db: psycop
     svc = as_user(db, None, "service_role")
     have = {("pan", k) for (k,) in svc.execute("select key from registry_pan").fetchall()}
     have |= {("gstin", k) for (k,) in svc.execute("select key from registry_gstin").fetchall()}
+    have |= {("registration", k) for (k,) in svc.execute("select key from registry_registration").fetchall()}
 
     assert have >= set(sharma_registry()._records)
+
+
+def test_attempts_and_runs_sit_side_by_side_but_the_same_attempt_cannot_be_stored_twice(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    svc = as_user(db, None, "service_role")
+    insert = "insert into verification_runs (case_id, run, attempt, as_of, business_name, business_type) values (%s, %s, %s, now(), 'x', 'llp')"
+
+    svc.execute(insert, (case, 3, 1))
+    svc.execute(insert, (case, 3, 2))  # a manual re-check
+    svc.execute(insert, (case, 4, 1))  # a new run after a request for more documents
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        svc.execute(insert, (case, 3, 2))
+
+
+def test_the_verification_model_cap_is_its_own_counter_and_only_the_service_may_use_it(db: psycopg.Connection) -> None:
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    results = [svc().execute("select verification_take_call('2031-01-01', 2)").fetchone() for _ in range(3)]
+
+    assert results == [(True,), (True,), (False,)]
+    assert svc().execute("select verification_take_call('2031-01-02', 0)").fetchone() == (False,)
+    assert svc().execute("select intake_take_call('2031-01-01', 2)").fetchone() == (True,)  # Intake's cap is untouched
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, ALICE).execute("select verification_take_call('2031-01-01', 99)")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, STAFF).execute("select * from verification_model_calls")

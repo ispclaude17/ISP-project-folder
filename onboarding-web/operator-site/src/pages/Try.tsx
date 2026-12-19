@@ -6,7 +6,7 @@ import { activeAliases, loadDecisions } from '../lib/rules'
 import { AuthUser } from '../lib/auth'
 import { btn, Card, Label, Page, PageHead, StatusPill } from '../ui'
 import { VerificationEvidence } from '../components/VerificationEvidence'
-import { Check } from '../lib/verification'
+import { Check, colLabel, modelStepText } from '../lib/verification'
 import { listRuns, loadChecks, RunRow, worstGrade } from '../lib/verificationApi'
 
 type Decision = 'approve' | 'more' | 'reject'
@@ -182,11 +182,18 @@ function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
     <Page>
       <div className="pt-28 sm:pt-32">
         <button onClick={onBack} className="text-sm text-[#191919]/60 hover:text-[#191919] transition-colors duration-200">← Back to queue</button>
-        <Label>Verification result · Run {run.run} · as of {run.as_of}</Label>
+        <Label>Verification result · Run {run.run} · attempt {run.attempt} · as of {run.as_of}</Label>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl tracking-tight leading-tight">{run.business_name}</h1>
         <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
       </div>
-      <div className="mt-8">
+      <div className="mt-6 text-sm">
+        <p className="text-[#191919]/70">{modelStepText(run.model_step)}</p>
+        {(run.flags ?? []).length > 0 && <div className="mt-3 border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-[10px] uppercase tracking-widest text-amber-800">Flags from Intake, unchanged</p>
+          {run.flags.map((f, i) => <p key={i} className="mt-1"><span className="font-mono text-[13px]">{f.code}</span> · {f.subject}{f.documents?.length ? ` (${f.documents.map(colLabel).join(', ')})` : ''}</p>)}
+        </div>}
+      </div>
+      <div className="mt-6">
         {err && <p className="text-sm text-red-700">{err}</p>}
         {!checks && !err && <p className="text-sm text-[#191919]/60">Loading…</p>}
         {checks && <VerificationEvidence checks={checks} />}
@@ -243,7 +250,7 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
           <tbody className="divide-y divide-gray-200">
             {tab === 'open' && runs.map((r) => (
               <tr key={r.id} onClick={() => setOpen(RUN_PREFIX + r.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
-                <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}</td>
+                <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}{r.attempt > 1 ? ` · attempt ${r.attempt}` : ''}</td>
                 <td className="px-4 py-3 font-medium">{r.business_name}</td>
                 <td className="px-4 py-3 text-[#191919]/60">{r.as_of}</td>
                 <td className="px-4 py-3 text-[#191919]/60">Verification</td>

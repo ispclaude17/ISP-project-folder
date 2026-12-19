@@ -27,12 +27,12 @@ def verify_user(url: str, anon_key: str, user_jwt: str, client: httpx.Client | N
 class SupabaseCounter:
     """The daily model-call cap, kept in one atomic database counter."""
 
-    def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
-        self._url, self._key, self._http = url, service_key, client or httpx.Client(timeout=10)
+    def __init__(self, url: str, service_key: str, client: httpx.Client | None = None, rpc: str = "intake_take_call") -> None:
+        self._url, self._key, self._http, self._rpc = url, service_key, client or httpx.Client(timeout=10), rpc
 
     def take(self, day: str, limit: int) -> bool:
         reply = self._http.post(
-            f"{self._url}/rest/v1/rpc/intake_take_call",
+            f"{self._url}/rest/v1/rpc/{self._rpc}",
             headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
             json={"d": day, "lim": limit},
         )
@@ -110,12 +110,18 @@ class SupabaseStore:
             return
         reply.raise_for_status()
 
-    def save_verification(self, case: Case, result: VerificationResult) -> None:
+    def save_verification(self, case: Case, result: VerificationResult) -> int:
+        # A re-check is a new attempt kept beside the old ones: nothing is updated or deleted.
+        old = self._rows("verification_runs", f"case_id=eq.{case.id}&run=eq.{case.run}&select=attempt")
+        attempt = max((int(r["attempt"]) for r in old), default=0) + 1
         reply = self._http.post(
             f"{self._url}/rest/v1/verification_runs",
             headers={**self._as_service(), "Prefer": "return=representation"},
-            json={"case_id": case.id, "run": case.run, "as_of": result.as_of.isoformat(),
-                  "business_name": case.business_name, "business_type": case.business_type},
+            json={
+                "case_id": case.id, "run": case.run, "attempt": attempt, "as_of": result.as_of.isoformat(),
+                "business_name": case.business_name, "business_type": case.business_type, "model_step": result.model_step,
+                "flags": [dataclasses.asdict(f) for f in result.flags],
+            },
         )
         reply.raise_for_status()
         run_id = reply.json()[0]["id"]
@@ -124,17 +130,19 @@ class SupabaseStore:
                 "run_id": run_id, "position": i, "check_id": c.id, "group_name": c.group, "label": c.label, "tag": c.tag,
                 "status": c.status, "why": c.why, "values": c.values, "similarity": c.similarity,
                 "citations": [dataclasses.asdict(x) for x in c.citations], "partly": c.partly_confirmed,
+                "retries": c.retries, "model_flag": c.model_flag,
             }
             for i, c in enumerate(result.checks)
         ]
         reply = self._http.post(f"{self._url}/rest/v1/verification_checks", headers=self._as_service(), json=rows)
         reply.raise_for_status()
+        return attempt
 
 
 class SupabaseRegistry:
     """The pretend registry (made-up records), read with the service key only."""
 
-    _TABLES = {"pan": "registry_pan", "gstin": "registry_gstin"}
+    _TABLES = {"pan": "registry_pan", "gstin": "registry_gstin", "registration": "registry_registration"}
 
     def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
         self._url, self._key, self._http = url.rstrip("/"), service_key, client or httpx.Client(timeout=10)

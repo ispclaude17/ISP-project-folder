@@ -9,7 +9,7 @@ const DOC_LABELS: Record<string, string> = {
   firm_reg: 'Firm registration', cert_inc: 'Certificate of incorporation', moa: 'Memorandum of association', aoa: 'Articles of association',
   llp_agreement: 'LLP agreement', resolution: 'Board resolution', authority_letter: 'Authority letter', nominee_consent: 'Nominee consent',
 }
-const SOURCE_LABELS: Record<string, string> = { registry_pan: 'PAN register', registry_gstin: 'GSTIN register', declared: 'Declared by applicant' }
+const SOURCE_LABELS: Record<string, string> = { registry_pan: 'PAN register', registry_gstin: 'GSTIN register', registry_registration: 'Registration register', declared: 'Declared by applicant' }
 export const isSource = (key: Col) => key in SOURCE_LABELS
 export const colLabel = (key: Col): string => {
   if (key in SOURCE_LABELS) return SOURCE_LABELS[key]
@@ -44,3 +44,16 @@ export const counts = (checks: Check[]) => {
   checks.forEach((k) => { c[gradeOf(k.status)]++ })
   return c
 }
+
+/** "skipped: DAILY_CAP" and the like, in plain words. */
+export const modelStepText = (step: string): string => {
+  if (step === 'done') return 'Model step ran.'
+  if (step === 'not_run') return 'Model step was not run.'
+  const code = step.replace('skipped: ', '')
+  const why: Record<string, string> = {
+    DAILY_CAP: 'the model\'s daily limit was reached', MODEL_ERROR: 'the model call failed', MODEL_TIMEOUT: 'the model took too long',
+    MODEL_REFUSED: 'the model declined', MODEL_BUDGET: 'the request was too large to send',
+  }
+  return `Model step skipped (${code}): ${why[code] ?? 'see the code'}. The checks above are code results only.`
+}
+export interface IntakeFlag { code: string; subject: string; documents: string[] }

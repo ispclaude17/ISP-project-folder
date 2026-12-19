@@ -1,28 +1,316 @@
 {
   "note": "Checks Verification builds for every Run (data, like Intake's requirements). Tags: RBI = named in the RBI KYC Direction, bank = general bank practice. Identifier formats: docs/research/identifier-formats.md.",
   "name_fields": [
-    ["application_form", "business_name"], ["entity_pan", "entity_name"], ["gst", "legal_name"],
-    ["partnership_deed", "firm_name"], ["firm_reg", "firm_name"], ["trade_licence", "business_name"],
-    ["shop_est", "business_name"], ["udyam", "enterprise_name"], ["cert_inc", "entity_name"],
-    ["authority_letter", "entity_name"], ["moa", "entity_name"], ["aoa", "entity_name"], ["llp_agreement", "entity_name"]
+    [
+      "application_form",
+      "business_name"
+    ],
+    [
+      "entity_pan",
+      "entity_name"
+    ],
+    [
+      "gst",
+      "legal_name"
+    ],
+    [
+      "partnership_deed",
+      "firm_name"
+    ],
+    [
+      "firm_reg",
+      "firm_name"
+    ],
+    [
+      "trade_licence",
+      "business_name"
+    ],
+    [
+      "shop_est",
+      "business_name"
+    ],
+    [
+      "udyam",
+      "enterprise_name"
+    ],
+    [
+      "cert_inc",
+      "entity_name"
+    ],
+    [
+      "authority_letter",
+      "entity_name"
+    ],
+    [
+      "moa",
+      "entity_name"
+    ],
+    [
+      "aoa",
+      "entity_name"
+    ],
+    [
+      "llp_agreement",
+      "entity_name"
+    ]
   ],
   "address_fields": [
-    ["application_form", "business_address"], ["partnership_deed", "address"], ["gst", "principal_place"],
-    ["premises_proof", "address"], ["trade_licence", "address"], ["shop_est", "address"], ["udyam", "address"],
-    ["cert_inc", "registered_office"]
+    [
+      "application_form",
+      "business_address"
+    ],
+    [
+      "partnership_deed",
+      "address"
+    ],
+    [
+      "gst",
+      "principal_place"
+    ],
+    [
+      "premises_proof",
+      "address"
+    ],
+    [
+      "trade_licence",
+      "address"
+    ],
+    [
+      "shop_est",
+      "address"
+    ],
+    [
+      "udyam",
+      "address"
+    ],
+    [
+      "cert_inc",
+      "registered_office"
+    ]
   ],
   "checks": [
-    {"id": "pan_format", "group": "Identifiers", "label": "PAN format", "tag": "RBI", "kind": "format", "validator": "pan", "document": "entity_pan", "field": "pan",
-     "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."},
-    {"id": "person_pan_format", "group": "Identifiers", "label": "Partner PAN format", "tag": "RBI", "kind": "format", "validator": "pan", "document": "person_pan", "field": "pan", "per_reading": true,
-     "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."},
-    {"id": "gstin_valid", "group": "Identifiers", "label": "GSTIN structure and check character", "tag": "bank", "kind": "format", "validator": "gstin", "document": "gst", "field": "gstin",
-     "partly": "Check-character algorithm is not officially published; it reproduces a published example."},
-    {"id": "pan_registry", "group": "Registry look-ups", "label": "PAN found in register", "tag": "RBI", "kind": "registry", "source": "pan", "document": "entity_pan", "key_field": "pan", "name_field": "entity_name"},
-    {"id": "person_pan_registry", "group": "Registry look-ups", "label": "Partner PAN found in register", "tag": "RBI", "kind": "registry", "source": "pan", "document": "person_pan", "key_field": "pan", "name_field": "person_name", "per_reading": true},
-    {"id": "gstin_registry", "group": "Registry look-ups", "label": "GSTIN found in register", "tag": "bank", "kind": "registry", "source": "gstin", "document": "gst", "key_field": "gstin", "name_field": "legal_name"},
-    {"id": "business_name_agrees", "group": "Names", "label": "Business name agrees across documents", "tag": "bank", "kind": "agree", "measure": "name", "fields": "name_fields"},
-    {"id": "declared_name_agrees", "group": "Names", "label": "Declared business name agrees with documents", "tag": "bank", "kind": "declared_name", "fields": "name_fields"},
-    {"id": "address_agrees", "group": "Addresses", "label": "Address agrees across documents", "tag": "RBI", "kind": "agree", "measure": "address", "fields": "address_fields"}
+    {
+      "id": "pan_format",
+      "group": "Identifiers",
+      "label": "PAN format",
+      "tag": "RBI",
+      "kind": "format",
+      "validator": "pan",
+      "document": "entity_pan",
+      "field": "pan",
+      "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."
+    },
+    {
+      "id": "person_pan_format",
+      "group": "Identifiers",
+      "label": "Partner PAN format",
+      "tag": "RBI",
+      "kind": "format",
+      "validator": "pan",
+      "document": "person_pan",
+      "field": "pan",
+      "per_reading": true,
+      "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."
+    },
+    {
+      "id": "gstin_valid",
+      "group": "Identifiers",
+      "label": "GSTIN structure and check character",
+      "tag": "bank",
+      "kind": "format",
+      "validator": "gstin",
+      "document": "gst",
+      "field": "gstin",
+      "partly": "Check-character algorithm is not officially published; it reproduces a published example."
+    },
+    {
+      "id": "pan_registry",
+      "group": "Registry look-ups",
+      "label": "PAN found in register",
+      "tag": "RBI",
+      "kind": "registry",
+      "source": "pan",
+      "document": "entity_pan",
+      "key_field": "pan",
+      "name_field": "entity_name"
+    },
+    {
+      "id": "person_pan_registry",
+      "group": "Registry look-ups",
+      "label": "Partner PAN found in register",
+      "tag": "RBI",
+      "kind": "registry",
+      "source": "pan",
+      "document": "person_pan",
+      "key_field": "pan",
+      "name_field": "person_name",
+      "per_reading": true
+    },
+    {
+      "id": "gstin_registry",
+      "group": "Registry look-ups",
+      "label": "GSTIN found in register",
+      "tag": "bank",
+      "kind": "registry",
+      "source": "gstin",
+      "document": "gst",
+      "key_field": "gstin",
+      "name_field": "legal_name"
+    },
+    {
+      "id": "business_name_agrees",
+      "group": "Names",
+      "label": "Business name agrees across documents",
+      "tag": "bank",
+      "kind": "agree",
+      "measure": "name",
+      "fields": "name_fields"
+    },
+    {
+      "id": "declared_name_agrees",
+      "group": "Names",
+      "label": "Declared business name agrees with documents",
+      "tag": "bank",
+      "kind": "declared_name",
+      "fields": "name_fields"
+    },
+    {
+      "id": "address_agrees",
+      "group": "Addresses",
+      "label": "Address agrees across documents",
+      "tag": "RBI",
+      "kind": "agree",
+      "measure": "address",
+      "fields": "address_fields"
+    },
+    {
+      "id": "gstin_contains_pan",
+      "group": "Cross-identifier",
+      "label": "GSTIN contains the business PAN",
+      "tag": "bank",
+      "kind": "contains_pan"
+    },
+    {
+      "id": "gstin_state_matches_address",
+      "group": "Cross-identifier",
+      "label": "GSTIN state matches the address",
+      "tag": "bank",
+      "kind": "state_address",
+      "fields": "address_fields"
+    },
+    {
+      "id": "pan_holder_type",
+      "group": "Cross-identifier",
+      "label": "PAN holder type fits the business type",
+      "tag": "bank",
+      "kind": "holder_type",
+      "partly": "Holder letter table is from a secondary source (Protean)."
+    },
+    {
+      "id": "registration_registry",
+      "group": "Registry look-ups",
+      "label": "Registration record found",
+      "tag": "bank",
+      "kind": "registry",
+      "source": "registration",
+      "document": "firm_reg",
+      "key_field": "registration_number",
+      "name_field": "firm_name"
+    },
+    {
+      "id": "declared_people_agree",
+      "group": "Names",
+      "label": "Declared people appear in the documents",
+      "tag": "RBI",
+      "kind": "declared_people",
+      "fields": "people_fields"
+    },
+    {
+      "id": "person_name_agrees",
+      "group": "Names",
+      "label": "Person name agrees across documents",
+      "tag": "RBI",
+      "kind": "person_name"
+    },
+    {
+      "id": "trade_licence_valid",
+      "group": "Dates",
+      "label": "Trade licence still valid",
+      "tag": "bank",
+      "kind": "expiry",
+      "document": "trade_licence",
+      "field": "valid_until"
+    },
+    {
+      "id": "shop_est_valid",
+      "group": "Dates",
+      "label": "Shop establishment licence still valid",
+      "tag": "bank",
+      "kind": "expiry",
+      "document": "shop_est",
+      "field": "valid_until"
+    },
+    {
+      "id": "identity_expiry",
+      "group": "Dates",
+      "label": "Identity document still valid",
+      "tag": "RBI",
+      "kind": "expiry",
+      "document": "identity_doc",
+      "field": "expiry_date",
+      "per_reading": true
+    },
+    {
+      "id": "udyam_format",
+      "group": "Identifiers",
+      "label": "Udyam number format",
+      "tag": "bank",
+      "kind": "format",
+      "validator": "udyam",
+      "document": "udyam",
+      "field": "udyam_number",
+      "partly": "Pattern from the official portal; the meaning of its blocks is unconfirmed."
+    },
+    {
+      "id": "cin_format",
+      "group": "Identifiers",
+      "label": "CIN format",
+      "tag": "bank",
+      "kind": "format",
+      "validator": "cin",
+      "document": "cert_inc",
+      "field": "incorporation_number",
+      "partly": "Layout read from examples only; company-type letters and state codes are not validated.",
+      "applies": [
+        "private_limited",
+        "opc"
+      ]
+    }
+  ],
+  "people_fields": [
+    [
+      "partnership_deed",
+      "partner_names"
+    ],
+    [
+      "moa",
+      "director_names"
+    ],
+    [
+      "aoa",
+      "director_names"
+    ],
+    [
+      "llp_agreement",
+      "director_names"
+    ],
+    [
+      "application_form",
+      "people_listed"
+    ],
+    [
+      "authority_letter",
+      "signatory_names"
+    ]
   ]
 }

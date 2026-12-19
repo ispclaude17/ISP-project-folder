@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+from ..intake.models import Flag
+
 STATUSES = ("verified", "mismatch", "invalid", "expired", "needs_review", "source_unavailable", "not_checked")
 
 
@@ -29,9 +31,13 @@ class CheckResult:
     similarity: float | None = None
     citations: tuple[Citation, ...] = ()
     partly_confirmed: str | None = None
+    retries: int = 0  # look-up retries used (0 to 2)
+    model_flag: str | None = None  # the model's reason for moving a verified check to needs_review
 
 
 @dataclass(frozen=True)
 class VerificationResult:
     as_of: date
     checks: tuple[CheckResult, ...]
+    flags: tuple[Flag, ...] = ()  # Intake's flags, passed through unchanged
+    model_step: str = "not_run"  # "done" or "skipped: <reason code>"

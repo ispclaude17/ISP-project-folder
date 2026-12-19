@@ -27,3 +27,15 @@ class InMemoryRegistry:
 
     def lookup(self, source: str, key: str) -> RegistryRecord | None:
         return self._records.get((source, key))
+
+
+class DownRegistry:
+    """Demo switch: the named sources (for example {"pan"}) are unreachable, the rest answer normally."""
+
+    def __init__(self, inner: Registry, down: set[str]) -> None:
+        self._inner, self._down = inner, down
+
+    def lookup(self, source: str, key: str) -> RegistryRecord | None:
+        if source in self._down:
+            raise SourceUnavailable(source)
+        return self._inner.lookup(source, key)

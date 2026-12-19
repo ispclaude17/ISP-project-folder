@@ -3,7 +3,7 @@
 from checker.intake import FieldSpec, ModelRequest, ModelResponse, TextProposal, UploadedFile
 from tests import factory
 
-ADDRESS = "Shop 9, Ring Road, Surat 395002"
+ADDRESS = "Shop 9, Ring Road, Surat, Gujarat 395002"
 PARTNERS = {
     "Asha Sharma": ("ABCPS1234D", "2345 6789 0123", "05/05/1985"),
     "Ravi Sharma": ("BCDPS2345E", "3456 7890 1234", "12/08/1987"),

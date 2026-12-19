@@ -1,12 +1,12 @@
 import { supabase } from './supabase'
-import type { Check, CheckStatus } from './verification'
+import type { Check, CheckStatus, IntakeFlag } from './verification'
 import { gradeOf } from './verification'
 
-export interface RunRow { id: string; case_id: string; run: number; attempt: number; as_of: string; business_name: string; business_type: string; created_at: string; model_step: string }
+export interface RunRow { id: string; case_id: string; run: number; attempt: number; as_of: string; business_name: string; business_type: string; created_at: string; model_step: string; flags: IntakeFlag[] }
 interface Cite { kind: string; source: string; page: number | null; record_id: string | null; quote: string | null }
 interface CheckRow {
   check_id: string; group_name: string; label: string; tag: 'RBI' | 'bank'; status: CheckStatus; why: string
-  values: Record<string, string>; similarity: number | null; citations: Cite[]; partly: string | null
+  values: Record<string, string>; similarity: number | null; citations: Cite[]; partly: string | null; retries: number; model_flag: string | null
 }
 
 const citeText = (c: Cite) => (c.kind === 'registry' ? `${c.source.replace('registry_', '').toUpperCase()} register${c.record_id ? `, record ${c.record_id}` : ''}` : `${c.source.replace('|', ': ')}${c.page ? `, page ${c.page}` : ''}`)
@@ -25,6 +25,7 @@ export async function loadChecks(runId: string): Promise<Check[]> {
   return (data as CheckRow[]).map((r) => ({
     id: r.check_id, group: r.group_name, label: r.label, tag: r.tag, status: r.status, why: r.why, values: r.values ?? {},
     similarity: r.similarity ?? undefined, cite: (r.citations ?? []).map(citeText).join('; '), partly: r.partly,
+    retries: r.retries ?? 0, modelFlag: r.model_flag ?? undefined,
   }))
 }
 

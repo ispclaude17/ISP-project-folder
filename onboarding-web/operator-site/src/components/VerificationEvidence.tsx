@@ -18,6 +18,7 @@ export function VerificationEvidence({ checks }: { checks: Check[] }) {
   const [col, setCol] = useState<Col>(first?.key ?? '')
   const cur = rail.find((r) => r.key === col) ?? first
   const n = counts(checks)
+  const alone = checks.filter((k) => Object.keys(k.values).length === 0)  // nothing was compared, so no document or register lists it
   return (
     <div>
       {!cur && <p className="text-sm text-[#191919]/60">This run has no values to show.</p>}
@@ -64,14 +65,23 @@ export function VerificationEvidence({ checks }: { checks: Check[] }) {
                   </div>
                 </div>
                 <p className="px-4 py-2 text-xs text-[#191919]/70 border-t border-gray-100">
-                  {c.why}{c.similarity !== undefined && ` Similarity ${c.similarity.toFixed(2)}.`}{c.retries && ` Retried ${c.retries} times.`}
-                  {c.modelFlag && ` Model flag: ${c.modelFlag}`}{c.rule && ` Rule ${c.rule.id}: ${c.rule.text}, approved by ${c.rule.approver}.`}
+                  {c.why}{c.similarity !== undefined && ` Similarity ${c.similarity.toFixed(2)}.`}{c.retries ? ` Retried ${c.retries} time${c.retries === 1 ? '' : 's'}.` : ''}
+                  {c.modelFlag ? ` Model flag: ${c.modelFlag}` : ''}{c.rule && ` Rule ${c.rule.id}: ${c.rule.text}, approved by ${c.rule.approver}.`}
                   {c.partly && ` Partly confirmed: ${c.partly}`} <span className="text-[#191919]/40">{c.cite}</span>
                 </p>
               </div>
             )
           })}
         </section>
+      </div>}
+      {alone.length > 0 && <div className="mt-6 border border-gray-200">
+        <p className="px-4 py-2 bg-[#F4F3F3] text-[10px] uppercase tracking-widest text-[#191919]/50">Checks with nothing to compare</p>
+        {alone.map((c) => (
+          <div key={c.id} className="flex justify-between items-center gap-3 px-4 py-2 border-t border-gray-100 text-sm">
+            <span>{c.label}<span className="block text-xs text-[#191919]/60">{c.why}</span></span>
+            <Pill s={c.status} />
+          </div>
+        ))}
       </div>}
     </div>
   )

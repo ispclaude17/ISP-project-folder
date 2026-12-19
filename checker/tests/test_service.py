@@ -14,11 +14,13 @@ from checker.intake.service import (
     RateLimited,
     ServiceError,
     StoredUpload,
+    handle_recheck,
     handle_status,
     handle_submit,
     handle_upload,
 )
 from checker.verification import InMemoryRegistry, RegistryRecord, VerificationResult
+from checker.verification.model import FlagProposal, FlagRequest, FlagResponse, VerificationModel
 from tests import factory, packs
 from tests.packs import LabelledLineModel
 
@@ -32,6 +34,7 @@ class FakeStore:
     uploads: list[StoredUpload] = field(default_factory=list)
     records: list[tuple[int, dict[str, object], bool]] = field(default_factory=list)
     verifications: list[tuple[int, date, VerificationResult]] = field(default_factory=list)
+    attempts: list[int] = field(default_factory=list)
     recent: int = 0
 
     def get_case(self, case_id: str) -> Case | None:
@@ -55,8 +58,10 @@ class FakeStore:
     def save_record(self, case_id: str, run: int, record: dict[str, object]) -> None:
         self.records.append((run, record, True))
 
-    def save_verification(self, case: Case, result: VerificationResult) -> None:
+    def save_verification(self, case: Case, result: VerificationResult) -> int:
+        self.attempts.append(1 + sum(1 for run, _, _ in self.verifications if run == case.run))
         self.verifications.append((case.run, result.as_of, result))
+        return self.attempts[-1]
 
     def put(self, slot: str, file: UploadedFile) -> str:
         path = f"case-1/{slot}/{file.name}"
@@ -73,11 +78,12 @@ def sharma_registry() -> InMemoryRegistry:
         RegistryRecord("pan", "ABCPS1234D", "pan-2", "Asha Sharma"),
         RegistryRecord("pan", "BCDPS2345E", "pan-3", "Ravi Sharma"),
         RegistryRecord("gstin", "24AAAFS1234K1ZH", "gst-1", "SHARMA TRADERS"),
+        RegistryRecord("registration", "GJ-SRT-2020-0457", "reg-1", "Sharma Traders"),
     ])
 
 
-def submit(store: FakeStore, registry: InMemoryRegistry | None = None) -> dict[str, Any]:
-    return handle_submit(store, "case-1", registry or sharma_registry(), lambda: TODAY)
+def submit(store: FakeStore, registry: InMemoryRegistry | None = None, model: VerificationModel | None = None) -> dict[str, Any]:
+    return handle_submit(store, "case-1", registry or sharma_registry(), lambda: TODAY, model)
 
 
 def upload(store: FakeStore, slot: str, file: UploadedFile) -> dict[str, Any]:
@@ -223,7 +229,7 @@ def test_handing_over_a_complete_pack_runs_verification_once_with_todays_date() 
     assert len(store.verifications) == 1
     run, as_of, result = store.verifications[0]
     assert run == 1 and as_of == TODAY
-    assert {c.status for c in result.checks} == {"verified"}
+    assert {c.status for c in result.checks} <= {"verified", "not_checked"}  # no trade licence in this pack
 
 
 def test_a_verification_that_crashes_does_not_undo_the_hand_over() -> None:
@@ -247,3 +253,42 @@ def test_an_incomplete_pack_is_not_verified() -> None:
     submit(store)
 
     assert store.verifications == []
+
+
+class FlagsAddress:
+    def flag(self, request: FlagRequest) -> FlagResponse:
+        ref = next(row.ref for row in request.rows if "Address agrees" in row.label)
+        return FlagResponse((FlagProposal(ref, "Please look at the address."),))
+
+
+def test_the_model_flag_and_intake_flags_travel_with_the_stored_verification() -> None:
+    store = FakeStore()
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+
+    submit(store, model=FlagsAddress())
+
+    result = store.verifications[0][2]
+    assert result.model_step == "done"
+    assert next(c for c in result.checks if c.id == "address_agrees").model_flag == "Please look at the address."
+
+
+def test_a_manual_recheck_is_a_new_attempt_kept_beside_the_old_one() -> None:
+    store = FakeStore()
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+    submit(store)
+
+    out = handle_recheck(store, "case-1", sharma_registry(), lambda: date(2027, 1, 5))
+
+    assert out == {"status": "rechecked", "run": 1, "attempt": 2}
+    assert store.attempts == [1, 2] and [v[1] for v in store.verifications] == [TODAY, date(2027, 1, 5)]
+
+
+def test_a_recheck_needs_a_run_that_was_handed_over() -> None:
+    store = FakeStore()
+    upload(store, "gst", packs.pdf_for("gst"))
+
+    with pytest.raises(ServiceError) as caught:
+        handle_recheck(store, "case-1", sharma_registry(), lambda: TODAY)
+    assert caught.value.http_status == 409

@@ -9,6 +9,7 @@ import pytest
 
 from checker.intake.service import Case, ServiceError, StoredUpload
 from checker.intake.supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
+from checker.intake.models import Flag
 from checker.verification import Citation, CheckResult, VerificationResult
 
 URL, ANON, SERVICE, USER_JWT = "https://proj.example.supabase.co", "anon-key", "service-key", "user-jwt"
@@ -103,10 +104,10 @@ def test_the_daily_cap_counter_calls_the_atomic_database_function() -> None:
 
     client = httpx.Client(transport=httpx.MockTransport(handler))
 
-    allowed = SupabaseCounter(URL, SERVICE, client=client).take("2026-12-20", 500)
+    allowed = SupabaseCounter(URL, SERVICE, client=client, rpc="verification_take_call").take("2026-12-20", 500)
 
     assert allowed is False
-    assert str(seen[0].url).endswith("/rest/v1/rpc/intake_take_call")
+    assert str(seen[0].url).endswith("/rest/v1/rpc/verification_take_call")
     assert json.loads(seen[0].content) == {"d": "2026-12-20", "lim": 500}
     assert bearer(seen[0]) == SERVICE
 
@@ -121,22 +122,41 @@ def test_a_token_is_checked_with_supabase_before_anything_else() -> None:
     assert caught.value.http_status == 401
 
 
+RESULT = VerificationResult(date(2026, 12, 19), (
+    CheckResult("pan_format", "Identifiers", "PAN format", "RBI", "verified", "ok", {"entity_pan": "AAAFS1234K"}, None,
+                (Citation("document", "entity_pan", 1, None, "PAN: AAAFS1234K"),), "shape only", 2, "looks odd"),
+), flags=(Flag("TYPE_MISMATCH", "partnership_deed", ("partnership_deed",)),), model_step="skipped: DAILY_CAP")
+VERIFY_CASE = Case("c1", "partnership", "Sharma Traders", (), (), 1)
+
+
 def test_a_verification_is_saved_as_one_run_and_its_checks_with_the_service_key() -> None:
-    store, seen = make({"verification_runs": [{"id": "run-1"}], "verification_checks": []})
-    result = VerificationResult(date(2026, 12, 19), (
-        CheckResult("pan_format", "Identifiers", "PAN format", "RBI", "verified", "ok", {"entity_pan": "AAAFS1234K"}, None,
-                    (Citation("document", "entity_pan", 1, None, "PAN: AAAFS1234K"),), "shape only"),
-    ))
+    store, seen = make({"attempt": [], "verification_runs": [{"id": "run-1"}], "verification_checks": []})
 
-    store.save_verification(Case("c1", "partnership", "Sharma Traders", (), (), 1), result)
+    attempt = store.save_verification(VERIFY_CASE, RESULT)
 
-    run_post, checks_post = seen
-    assert {bearer(r) for r in seen} == {SERVICE}
-    assert json.loads(run_post.content) == {"case_id": "c1", "run": 1, "as_of": "2026-12-19", "business_name": "Sharma Traders", "business_type": "partnership"}
+    attempts_get, run_post, checks_post = seen
+    assert attempt == 1 and {bearer(r) for r in seen} == {SERVICE}
+    assert "case_id=eq.c1" in str(attempts_get.url) and "run=eq.1" in str(attempts_get.url)
+    assert json.loads(run_post.content) == {
+        "case_id": "c1", "run": 1, "attempt": 1, "as_of": "2026-12-19", "business_name": "Sharma Traders",
+        "business_type": "partnership", "model_step": "skipped: DAILY_CAP",
+        "flags": [{"code": "TYPE_MISMATCH", "subject": "partnership_deed", "documents": ["partnership_deed"]}],
+    }
     assert run_post.headers["prefer"].endswith("return=representation")
     (row,) = json.loads(checks_post.content)
     assert row["run_id"] == "run-1" and row["check_id"] == "pan_format" and row["status"] == "verified" and row["position"] == 0
     assert row["values"] == {"entity_pan": "AAAFS1234K"} and row["citations"][0]["page"] == 1 and row["partly"] == "shape only"
+    assert row["retries"] == 2 and row["model_flag"] == "looks odd"
+
+
+def test_a_second_save_for_the_same_run_is_the_next_attempt_and_the_old_one_is_untouched() -> None:
+    store, seen = make({"attempt": [{"attempt": 1}], "verification_runs": [{"id": "run-2"}], "verification_checks": []})
+
+    attempt = store.save_verification(VERIFY_CASE, RESULT)
+
+    assert attempt == 2
+    assert json.loads(seen[1].content)["attempt"] == 2
+    assert [r.method for r in seen] == ["GET", "POST", "POST"]  # nothing is updated or deleted
 
 
 def test_the_registry_is_read_with_the_service_key_by_exact_key() -> None:

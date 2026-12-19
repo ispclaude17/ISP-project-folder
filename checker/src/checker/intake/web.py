@@ -9,6 +9,7 @@ from typing import Any
 from .model import DailyCapReached, Model
 from .ocr import OcrEngine
 from ..verification import Registry
+from ..verification.model import VerificationModel
 from .service import ServiceError, Store, handle_status, handle_submit, handle_upload
 
 
@@ -19,6 +20,7 @@ class Deps:
     model: Model
     ocr: OcrEngine | None
     registry: Registry
+    flagger: VerificationModel | None = None
 
 
 def _body(raw: bytes) -> dict[str, Any]:
@@ -52,7 +54,7 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         if action == "status":
             return 200, handle_status(store, case_id)
         if action == "submit":
-            return 200, handle_submit(store, case_id, deps.registry)
+            return 200, handle_submit(store, case_id, deps.registry, model=deps.flagger)
         path = _text(data, "file_path")
         if not path.startswith(f"{case_id}/"):
             raise ServiceError("the file must be in this case's folder")
@@ -68,16 +70,23 @@ def deps_from_env() -> Deps:
     """Wire the real thing. Keys come from the environment only (set in the Vercel project, never in a file)."""
     import httpx
 
+    from ..verification import DownRegistry
+    from ..verification.anthropic_flagger import AnthropicFlagger
     from .anthropic_model import AnthropicModel
     from .ocr import RapidOcrEngine
     from .supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
 
     url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     http = httpx.Client(timeout=30)
+    registry: Registry = SupabaseRegistry(url, service, client=http)
+    down = {s.strip() for s in os.environ.get("VERIFICATION_DEMO_DOWN_SOURCE", "").split(",") if s.strip()}
+    if down:  # demo switch: show source_unavailable live
+        registry = DownRegistry(registry, down)
     return Deps(
         verify=lambda jwt: verify_user(url, anon, jwt, client=http),
         store_for=lambda jwt: SupabaseStore(url, anon, service, jwt, client=http),
         model=AnthropicModel.from_env(counter=SupabaseCounter(url, service, client=http)),
         ocr=RapidOcrEngine(),
-        registry=SupabaseRegistry(url, service, client=http),
+        registry=registry,
+        flagger=AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
     )
