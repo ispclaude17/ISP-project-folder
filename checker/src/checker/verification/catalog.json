@@ -1,0 +1,28 @@
+{
+  "note": "Checks Verification builds for every Run (data, like Intake's requirements). Tags: RBI = named in the RBI KYC Direction, bank = general bank practice. Identifier formats: docs/research/identifier-formats.md.",
+  "name_fields": [
+    ["application_form", "business_name"], ["entity_pan", "entity_name"], ["gst", "legal_name"],
+    ["partnership_deed", "firm_name"], ["firm_reg", "firm_name"], ["trade_licence", "business_name"],
+    ["shop_est", "business_name"], ["udyam", "enterprise_name"], ["cert_inc", "entity_name"],
+    ["authority_letter", "entity_name"], ["moa", "entity_name"], ["aoa", "entity_name"], ["llp_agreement", "entity_name"]
+  ],
+  "address_fields": [
+    ["application_form", "business_address"], ["partnership_deed", "address"], ["gst", "principal_place"],
+    ["premises_proof", "address"], ["trade_licence", "address"], ["shop_est", "address"], ["udyam", "address"],
+    ["cert_inc", "registered_office"]
+  ],
+  "checks": [
+    {"id": "pan_format", "group": "Identifiers", "label": "PAN format", "tag": "RBI", "kind": "format", "validator": "pan", "document": "entity_pan", "field": "pan",
+     "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."},
+    {"id": "person_pan_format", "group": "Identifiers", "label": "Partner PAN format", "tag": "RBI", "kind": "format", "validator": "pan", "document": "person_pan", "field": "pan", "per_reading": true,
+     "partly": "Shape only; the rule for the last character is not published (secondary source: Protean)."},
+    {"id": "gstin_valid", "group": "Identifiers", "label": "GSTIN structure and check character", "tag": "bank", "kind": "format", "validator": "gstin", "document": "gst", "field": "gstin",
+     "partly": "Check-character algorithm is not officially published; it reproduces a published example."},
+    {"id": "pan_registry", "group": "Registry look-ups", "label": "PAN found in register", "tag": "RBI", "kind": "registry", "source": "pan", "document": "entity_pan", "key_field": "pan", "name_field": "entity_name"},
+    {"id": "person_pan_registry", "group": "Registry look-ups", "label": "Partner PAN found in register", "tag": "RBI", "kind": "registry", "source": "pan", "document": "person_pan", "key_field": "pan", "name_field": "person_name", "per_reading": true},
+    {"id": "gstin_registry", "group": "Registry look-ups", "label": "GSTIN found in register", "tag": "bank", "kind": "registry", "source": "gstin", "document": "gst", "key_field": "gstin", "name_field": "legal_name"},
+    {"id": "business_name_agrees", "group": "Names", "label": "Business name agrees across documents", "tag": "bank", "kind": "agree", "measure": "name", "fields": "name_fields"},
+    {"id": "declared_name_agrees", "group": "Names", "label": "Declared business name agrees with documents", "tag": "bank", "kind": "declared_name", "fields": "name_fields"},
+    {"id": "address_agrees", "group": "Addresses", "label": "Address agrees across documents", "tag": "RBI", "kind": "agree", "measure": "address", "fields": "address_fields"}
+  ]
+}

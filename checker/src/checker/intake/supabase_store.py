@@ -6,11 +6,13 @@ Two kinds of key, kept apart on purpose:
 - the service key writes readings and records and counts uploads. It lives only on the server.
 """
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
+from ..verification import RegistryRecord, SourceUnavailable, VerificationResult
 from .service import Case, ServiceError, StoredUpload
 
 
@@ -107,3 +109,50 @@ class SupabaseStore:
         if reply.status_code == 409:  # this run was already handed over (double click)
             return
         reply.raise_for_status()
+
+    def save_verification(self, case: Case, result: VerificationResult) -> None:
+        reply = self._http.post(
+            f"{self._url}/rest/v1/verification_runs",
+            headers={**self._as_service(), "Prefer": "return=representation"},
+            json={"case_id": case.id, "run": case.run, "as_of": result.as_of.isoformat(),
+                  "business_name": case.business_name, "business_type": case.business_type},
+        )
+        reply.raise_for_status()
+        run_id = reply.json()[0]["id"]
+        rows = [
+            {
+                "run_id": run_id, "position": i, "check_id": c.id, "group_name": c.group, "label": c.label, "tag": c.tag,
+                "status": c.status, "why": c.why, "values": c.values, "similarity": c.similarity,
+                "citations": [dataclasses.asdict(x) for x in c.citations], "partly": c.partly_confirmed,
+            }
+            for i, c in enumerate(result.checks)
+        ]
+        reply = self._http.post(f"{self._url}/rest/v1/verification_checks", headers=self._as_service(), json=rows)
+        reply.raise_for_status()
+
+
+class SupabaseRegistry:
+    """The pretend registry (made-up records), read with the service key only."""
+
+    _TABLES = {"pan": "registry_pan", "gstin": "registry_gstin"}
+
+    def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
+        self._url, self._key, self._http = url.rstrip("/"), service_key, client or httpx.Client(timeout=10)
+
+    def lookup(self, source: str, key: str) -> RegistryRecord | None:
+        try:
+            reply = self._http.get(
+                f"{self._url}/rest/v1/{self._TABLES[source]}",
+                params={"key": f"eq.{key}", "select": "*"},
+                headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
+            )
+        except httpx.HTTPError as err:
+            raise SourceUnavailable from err
+        if reply.status_code >= 500:
+            raise SourceUnavailable
+        reply.raise_for_status()
+        rows = reply.json()
+        if not rows:
+            return None
+        r = rows[0]
+        return RegistryRecord(source, r["key"], r["record_id"], r["name"], r.get("address"))

@@ -22,6 +22,8 @@ def db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[psycopg.Connection]
     conn = psycopg.connect(server.get_uri(), autocommit=True)
     conn.execute((ROOT / "tests" / "supabase_stub.sql").read_text())
     conn.execute((ROOT / "supabase" / "01-intake-schema.sql").read_text())
+    conn.execute((ROOT / "supabase" / "02-verification-schema.sql").read_text())
+    conn.execute((ROOT / "supabase" / "03-seed-registry.sql").read_text())
     conn.execute("insert into intake_staff values (%s)", (STAFF,))
     yield conn
     conn.close()
@@ -167,3 +169,63 @@ def test_an_applicant_can_change_only_the_not_applicable_list_of_their_case(db: 
 
 def test_a_daily_cap_of_zero_allows_no_calls(db: psycopg.Connection) -> None:
     assert as_user(db, None, "service_role").execute("select intake_take_call('2030-02-01', 0)").fetchone() == (False,)
+
+
+def test_verification_results_are_for_staff_only_and_only_the_service_writes_them(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    svc = as_user(db, None, "service_role")
+    run_id = svc.execute(
+        "insert into verification_runs (case_id, run, as_of, business_name, business_type) values (%s, 1, '2026-12-19', 'Alice Co', 'partnership') returning id", (case,)
+    ).fetchone()
+    assert run_id is not None
+    svc.execute(
+        "insert into verification_checks (run_id, position, check_id, group_name, label, tag, status, why) "
+        "values (%s, 0, 'pan_format', 'Identifiers', 'PAN format', 'RBI', 'verified', 'ok')", (run_id[0],)
+    )
+
+    assert as_user(db, STAFF).execute("select count(*) from verification_checks").fetchone() == (1,)
+    assert as_user(db, STAFF).execute("select count(*) from verification_runs").fetchone() == (1,)
+    for who in (ALICE, BOB):  # not even the applicant whose case it is
+        assert as_user(db, who).execute("select count(*) from verification_checks").fetchone() == (0,)
+        assert as_user(db, who).execute("select count(*) from verification_runs").fetchone() == (0,)
+    for statement in (
+        "insert into verification_runs (case_id, run, as_of, business_name, business_type) values (gen_random_uuid(), 1, now(), 'x', 'llp')",
+        "update verification_checks set status = 'verified'",
+        "delete from verification_runs",
+    ):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            as_user(db, STAFF).execute(statement)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, None, "anon").execute("select * from verification_checks")
+
+
+def test_a_check_cannot_be_stored_with_an_unknown_status(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    svc = as_user(db, None, "service_role")
+    row = svc.execute("insert into verification_runs (case_id, run, as_of, business_name, business_type) values (%s, 7, now(), 'x', 'llp') returning id", (case,)).fetchone()
+    assert row is not None
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        svc.execute(
+            "insert into verification_checks (run_id, position, check_id, group_name, label, tag, status, why) "
+            "values (%s, 0, 'x', 'g', 'l', 'RBI', 'probably_fine', 'w')", (row[0],)
+        )
+
+
+def test_the_pretend_registry_cannot_be_read_by_applicants_or_staff_from_the_site(db: psycopg.Connection) -> None:
+    as_user(db, None, "service_role").execute("insert into registry_pan values ('ZZZZZ9999Z', 'pan-x', 'MADE UP')")
+
+    for who in (ALICE, STAFF):
+        for table in ("registry_pan", "registry_gstin"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                as_user(db, who).execute(f"select * from {table}")
+
+
+def test_the_seed_holds_exactly_the_records_the_sharma_demo_set_needs(db: psycopg.Connection) -> None:
+    from tests.test_service import sharma_registry
+
+    svc = as_user(db, None, "service_role")
+    have = {("pan", k) for (k,) in svc.execute("select key from registry_pan").fetchall()}
+    have |= {("gstin", k) for (k,) in svc.execute("select key from registry_gstin").fetchall()}
+
+    assert have >= set(sharma_registry()._records)

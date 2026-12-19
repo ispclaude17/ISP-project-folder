@@ -5,6 +5,9 @@ import { getSubmissions, saveSubmission, UploadedFile } from '../lib/store'
 import { activeAliases, loadDecisions } from '../lib/rules'
 import { AuthUser } from '../lib/auth'
 import { btn, Card, Label, Page, PageHead, StatusPill } from '../ui'
+import { VerificationEvidence } from '../components/VerificationEvidence'
+import { Check } from '../lib/verification'
+import { listRuns, loadChecks, RunRow, worstGrade } from '../lib/verificationApi'
 
 type Decision = 'approve' | 'more' | 'reject'
 interface Closed { decision: Decision; reason: string; by: string; at: string }
@@ -169,6 +172,29 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
   )
 }
 
+const RUN_PREFIX = 'verification:'
+
+function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
+  const [checks, setChecks] = useState<Check[] | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { loadChecks(run.id).then(setChecks).catch((e) => setErr(e.message)) }, [run.id])
+  return (
+    <Page>
+      <div className="pt-28 sm:pt-32">
+        <button onClick={onBack} className="text-sm text-[#191919]/60 hover:text-[#191919] transition-colors duration-200">← Back to queue</button>
+        <Label>Verification result · Run {run.run} · as of {run.as_of}</Label>
+        <h1 className="mt-2 font-serif text-3xl sm:text-4xl tracking-tight leading-tight">{run.business_name}</h1>
+        <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
+      </div>
+      <div className="mt-8">
+        {err && <p className="text-sm text-red-700">{err}</p>}
+        {!checks && !err && <p className="text-sm text-[#191919]/60">Loading…</p>}
+        {checks && <VerificationEvidence checks={checks} />}
+      </div>
+    </Page>
+  )
+}
+
 export default function Workspace({ user }: { user: AuthUser | null }) {
   const [open, setOpen] = useState<string | null>(null)
   const [tab, setTab] = useState<'open' | 'closed'>('open')
@@ -177,6 +203,8 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1500); return () => clearInterval(t) }, [])
   const SAMPLES = allCases()
   const aliases = useMemo(() => activeAliases(loadDecisions()), [open])
+  const [runs, setRuns] = useState<(RunRow & { grade: string })[]>([])
+  useEffect(() => { if (user) listRuns().then(async (rs) => setRuns(await Promise.all(rs.map(async (r) => ({ ...r, grade: worstGrade(await loadChecks(r.id).catch(() => [])) }))))) }, [user, open])
 
   if (!user)
     return (
@@ -188,6 +216,8 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
 
   const closedOf = (a: Application): Closed | undefined => saved[a.id] ?? a.closed
   const list = SAMPLES.filter((a) => (tab === 'open' ? !closedOf(a) : !!closedOf(a)))
+  const openRun = open?.startsWith(RUN_PREFIX) ? runs.find((r) => r.id === open.slice(RUN_PREFIX.length)) : undefined
+  if (openRun) return <VerificationRun run={openRun} onBack={() => setOpen(null)} />
   const sel = SAMPLES.find((a) => a.id === open)
   if (sel)
     return <CaseView key={sel.id} app={sel} user={user} saved={closedOf(sel)} onBack={() => setOpen(null)} onSave={(c) => {
@@ -211,6 +241,15 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
             <tr><th className="px-4 py-3 font-medium">Case</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Submitted</th><th className="px-4 py-3 font-medium">Officer</th><th className="px-4 py-3 font-medium">{tab === 'open' ? 'Check result' : 'Decision'}</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
+            {tab === 'open' && runs.map((r) => (
+              <tr key={r.id} onClick={() => setOpen(RUN_PREFIX + r.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
+                <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}</td>
+                <td className="px-4 py-3 font-medium">{r.business_name}</td>
+                <td className="px-4 py-3 text-[#191919]/60">{r.as_of}</td>
+                <td className="px-4 py-3 text-[#191919]/60">Verification</td>
+                <td className="px-4 py-3"><StatusPill s={r.grade as 'verified' | 'review' | 'failed'} /></td>
+              </tr>
+            ))}
             {list.map((a) => {
               const c = closedOf(a)
               return (

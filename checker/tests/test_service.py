@@ -1,6 +1,7 @@
 """The upload service: what the website calls. Tested against an in-memory store, with the stand-in model."""
 
 import json
+from datetime import date
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +18,7 @@ from checker.intake.service import (
     handle_submit,
     handle_upload,
 )
+from checker.verification import InMemoryRegistry, RegistryRecord, VerificationResult
 from tests import factory, packs
 from tests.packs import LabelledLineModel
 
@@ -29,6 +31,7 @@ class FakeStore:
     files: dict[str, bytes] = field(default_factory=dict)
     uploads: list[StoredUpload] = field(default_factory=list)
     records: list[tuple[int, dict[str, object], bool]] = field(default_factory=list)
+    verifications: list[tuple[int, date, VerificationResult]] = field(default_factory=list)
     recent: int = 0
 
     def get_case(self, case_id: str) -> Case | None:
@@ -52,10 +55,29 @@ class FakeStore:
     def save_record(self, case_id: str, run: int, record: dict[str, object]) -> None:
         self.records.append((run, record, True))
 
+    def save_verification(self, case: Case, result: VerificationResult) -> None:
+        self.verifications.append((case.run, result.as_of, result))
+
     def put(self, slot: str, file: UploadedFile) -> str:
         path = f"case-1/{slot}/{file.name}"
         self.files[path] = file.content
         return path
+
+
+TODAY = date(2026, 12, 19)
+
+
+def sharma_registry() -> InMemoryRegistry:
+    return InMemoryRegistry([
+        RegistryRecord("pan", "AAAFS1234K", "pan-1", "Sharma Traders"),
+        RegistryRecord("pan", "ABCPS1234D", "pan-2", "Asha Sharma"),
+        RegistryRecord("pan", "BCDPS2345E", "pan-3", "Ravi Sharma"),
+        RegistryRecord("gstin", "24AAAFS1234K1ZH", "gst-1", "SHARMA TRADERS"),
+    ])
+
+
+def submit(store: FakeStore, registry: InMemoryRegistry | None = None) -> dict[str, Any]:
+    return handle_submit(store, "case-1", registry or sharma_registry(), lambda: TODAY)
 
 
 def upload(store: FakeStore, slot: str, file: UploadedFile) -> dict[str, Any]:
@@ -123,7 +145,7 @@ def test_submit_refuses_an_incomplete_pack_and_lists_what_is_missing() -> None:
     store = FakeStore()
     upload(store, "gst", packs.pdf_for("gst"))
 
-    out = handle_submit(store, "case-1")
+    out = submit(store)
 
     assert out["status"] == "incomplete" and out["code"] == "REQUIREMENT_MISSING"
     assert len(out["missing"]) >= 5
@@ -135,12 +157,12 @@ def test_submit_hands_a_complete_pack_over_once_and_the_run_is_then_closed() -> 
     for slot, file in packs.sharma_pack().items():
         assert upload(store, slot, file)["status"] == "added"
 
-    out = handle_submit(store, "case-1")
+    out = submit(store)
 
     assert out["status"] == "handed_over" and out["run"] == 1
     (run, record, handed) = store.records[0]
     assert run == 1 and handed and record["complete"] is True
-    assert handle_submit(store, "case-1")["status"] == "already_handed_over"
+    assert submit(store)["status"] == "already_handed_over"
     with pytest.raises(ServiceError, match="run"):
         upload(store, "gst", packs.pdf_for("gst"))
 
@@ -188,3 +210,40 @@ def test_a_malformed_not_applicable_entry_is_ignored_not_fatal() -> None:
     bad = Case("case-1", "partnership", "Sharma Traders", PEOPLE, ({"x": "1"}, {"requirement_id": 5}), 1)  # type: ignore[dict-item]
 
     assert handle_status(FakeStore(case=bad), "case-1")["complete"] is False
+
+
+def test_handing_over_a_complete_pack_runs_verification_once_with_todays_date() -> None:
+    store = FakeStore()
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+
+    submit(store)
+    submit(store)  # a second click must not verify again
+
+    assert len(store.verifications) == 1
+    run, as_of, result = store.verifications[0]
+    assert run == 1 and as_of == TODAY
+    assert {c.status for c in result.checks} == {"verified"}
+
+
+def test_a_verification_that_crashes_does_not_undo_the_hand_over() -> None:
+    class Broken(InMemoryRegistry):
+        def lookup(self, source: str, key: str) -> RegistryRecord | None:
+            raise RuntimeError("boom")
+
+    store = FakeStore()
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+
+    out = submit(store, Broken([]))
+
+    assert out["status"] == "handed_over" and len(store.records) == 1 and store.verifications == []
+
+
+def test_an_incomplete_pack_is_not_verified() -> None:
+    store = FakeStore()
+    upload(store, "gst", packs.pdf_for("gst"))
+
+    submit(store)
+
+    assert store.verifications == []

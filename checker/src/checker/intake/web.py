@@ -8,6 +8,7 @@ from typing import Any
 
 from .model import DailyCapReached, Model
 from .ocr import OcrEngine
+from ..verification import Registry
 from .service import ServiceError, Store, handle_status, handle_submit, handle_upload
 
 
@@ -17,6 +18,7 @@ class Deps:
     store_for: Callable[[str], Store]
     model: Model
     ocr: OcrEngine | None
+    registry: Registry
 
 
 def _body(raw: bytes) -> dict[str, Any]:
@@ -50,7 +52,7 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         if action == "status":
             return 200, handle_status(store, case_id)
         if action == "submit":
-            return 200, handle_submit(store, case_id)
+            return 200, handle_submit(store, case_id, deps.registry)
         path = _text(data, "file_path")
         if not path.startswith(f"{case_id}/"):
             raise ServiceError("the file must be in this case's folder")
@@ -68,7 +70,7 @@ def deps_from_env() -> Deps:
 
     from .anthropic_model import AnthropicModel
     from .ocr import RapidOcrEngine
-    from .supabase_store import SupabaseCounter, SupabaseStore, verify_user
+    from .supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
 
     url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     http = httpx.Client(timeout=30)
@@ -77,4 +79,5 @@ def deps_from_env() -> Deps:
         store_for=lambda jwt: SupabaseStore(url, anon, service, jwt, client=http),
         model=AnthropicModel.from_env(counter=SupabaseCounter(url, service, client=http)),
         ocr=RapidOcrEngine(),
+        registry=SupabaseRegistry(url, service, client=http),
     )

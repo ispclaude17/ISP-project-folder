@@ -73,6 +73,6 @@ def test_a_photo_whose_printed_heading_the_ocr_dropped_is_still_classified_from_
 
     assert outcome.status == "added" and outcome.reading is not None
     gstin = outcome.reading.field("gstin")
-    assert gstin is not None and gstin.value == "24AAAFS1234K1Z5"
+    assert gstin is not None and gstin.value == "24AAAFS1234K1ZH"
     legal = outcome.reading.field("legal_name")
     assert legal is not None and legal.value is not None and legal.value.upper().replace(" ", "") == "SHARMATRADERS"

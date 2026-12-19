@@ -33,7 +33,7 @@ def lines_for(slot: str) -> list[str]:
         "pan": "AAAFS1234K", "entity_name": "Sharma Traders", "formation_date": "01/04/2020",
         "business_name": "Sharma Traders", "business_address": ADDRESS, "phone": "9876543210",
         "email": "asha@sharmatraders.example", "people_listed": "Asha Sharma; Ravi Sharma",
-        "gstin": "24AAAFS1234K1Z5", "legal_name": "SHARMA TRADERS", "trade_name": "Sharma Traders",
+        "gstin": "24AAAFS1234K1ZH", "legal_name": "SHARMA TRADERS", "trade_name": "Sharma Traders",
         "principal_place": ADDRESS, "constitution": "Partnership", "holder_name": "Sharma Traders",
         "document_date": "10/12/2026", "letter_date": "02/01/2026", "signatory_names": "Asha Sharma; Ravi Sharma",
         "licence_number": "SRT/TL/2021/889", "issue_date": "01/07/2021", "valid_until": "30/06/2027",

@@ -2,12 +2,14 @@
 
 from typing import Any
 import json
+from datetime import date
 
 import httpx
 import pytest
 
-from checker.intake.service import ServiceError, StoredUpload
-from checker.intake.supabase_store import SupabaseCounter, SupabaseStore, verify_user
+from checker.intake.service import Case, ServiceError, StoredUpload
+from checker.intake.supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
+from checker.verification import Citation, CheckResult, VerificationResult
 
 URL, ANON, SERVICE, USER_JWT = "https://proj.example.supabase.co", "anon-key", "service-key", "user-jwt"
 CASE = {"id": "c1", "business_type": "partnership", "business_name": "Sharma Traders",
@@ -117,3 +119,47 @@ def test_a_token_is_checked_with_supabase_before_anything_else() -> None:
     with pytest.raises(ServiceError) as caught:
         verify_user(URL, ANON, "forged", client=bad)
     assert caught.value.http_status == 401
+
+
+def test_a_verification_is_saved_as_one_run_and_its_checks_with_the_service_key() -> None:
+    store, seen = make({"verification_runs": [{"id": "run-1"}], "verification_checks": []})
+    result = VerificationResult(date(2026, 12, 19), (
+        CheckResult("pan_format", "Identifiers", "PAN format", "RBI", "verified", "ok", {"entity_pan": "AAAFS1234K"}, None,
+                    (Citation("document", "entity_pan", 1, None, "PAN: AAAFS1234K"),), "shape only"),
+    ))
+
+    store.save_verification(Case("c1", "partnership", "Sharma Traders", (), (), 1), result)
+
+    run_post, checks_post = seen
+    assert {bearer(r) for r in seen} == {SERVICE}
+    assert json.loads(run_post.content) == {"case_id": "c1", "run": 1, "as_of": "2026-12-19", "business_name": "Sharma Traders", "business_type": "partnership"}
+    assert run_post.headers["prefer"].endswith("return=representation")
+    (row,) = json.loads(checks_post.content)
+    assert row["run_id"] == "run-1" and row["check_id"] == "pan_format" and row["status"] == "verified" and row["position"] == 0
+    assert row["values"] == {"entity_pan": "AAAFS1234K"} and row["citations"][0]["page"] == 1 and row["partly"] == "shape only"
+
+
+def test_the_registry_is_read_with_the_service_key_by_exact_key() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        found = "registry_gstin" in str(request.url) and "24AAAFS1234K1ZH" in str(request.url)
+        return httpx.Response(200, json=[{"key": "24AAAFS1234K1ZH", "record_id": "g1", "name": "SHARMA TRADERS", "address": "A"}] if found else [])
+
+    registry = SupabaseRegistry(URL, SERVICE, client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+    record = registry.lookup("gstin", "24AAAFS1234K1ZH")
+    assert record is not None and record.name == "SHARMA TRADERS" and record.record_id == "g1"
+    assert registry.lookup("pan", "NOPE") is None
+    assert {bearer(r) for r in seen} == {SERVICE}
+    assert "registry_pan" in str(seen[1].url)
+
+
+def test_a_registry_that_cannot_be_reached_is_reported_as_unavailable() -> None:
+    from checker.verification import SourceUnavailable
+
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503, json={})))
+
+    with pytest.raises(SourceUnavailable):
+        SupabaseRegistry(URL, SERVICE, client=client).lookup("pan", "AAAFS1234K")

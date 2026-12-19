@@ -1,7 +1,10 @@
 """What the website calls: upload one file, see where the case stands, submit. Stateless: the store holds everything."""
 
 import dataclasses
+import logging
 import os
+from collections.abc import Callable
+from datetime import date
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -10,6 +13,7 @@ from .errors import IntakeError
 from .explain import describe_flag
 from .model import Model
 from .models import ApplicationRecord, Declared, NotApplicable, Person, Reading
+from ..verification import Registry, Settings, VerificationResult, verify
 from .ocr import OcrEngine
 from .pack import Pack
 from .read import UploadedFile
@@ -17,6 +21,7 @@ from .serialize import reading_from_dict, reading_to_dict, record_to_dict
 
 # Q30 said 10, but a partnership with two partners needs 11 uploads before any retry. A setting, default 30.
 UPLOADS_PER_HOUR = int(os.environ.get("INTAKE_UPLOADS_PER_HOUR", "30"))
+logger = logging.getLogger(__name__)
 _PERSON_DOCS = {"identity_doc", "person_pan"}
 
 
@@ -59,6 +64,7 @@ class Store(Protocol):
     def save_upload(self, case_id: str, upload: StoredUpload) -> None: ...
     def handed_over(self, case_id: str, run: int) -> bool: ...
     def save_record(self, case_id: str, run: int, record: dict[str, Any]) -> None: ...
+    def save_verification(self, case: Case, result: VerificationResult) -> None: ...
 
 
 def _declared(case: Case) -> Declared:
@@ -181,7 +187,9 @@ def handle_status(store: Store, case_id: str) -> dict[str, Any]:
     return {"status": "handed_over" if store.handed_over(case.id, case.run) else "open", "run": case.run, **summary}
 
 
-def handle_submit(store: Store, case_id: str) -> dict[str, Any]:
+def handle_submit(
+    store: Store, case_id: str, registry: Registry, today: Callable[[], date] = date.today
+) -> dict[str, Any]:
     case = _case(store, case_id)
     if store.handed_over(case.id, case.run):
         return {"status": "already_handed_over", "run": case.run}
@@ -190,4 +198,10 @@ def handle_submit(store: Store, case_id: str) -> dict[str, Any]:
     if not record.complete:
         return {"status": "incomplete", "code": "REQUIREMENT_MISSING", **summary}
     store.save_record(case.id, case.run, record_to_dict(record, current))
+    # Verification starts on its own once the record is handed over (ADR 0008). It never undoes the hand-over:
+    # if it fails, the record stays handed over and only a code is logged (no values).
+    try:
+        store.save_verification(case, verify(_declared(case), current, as_of=today(), registry=registry, settings=Settings.from_env(os.environ)))
+    except Exception as err:
+        logger.error("VERIFICATION_FAILED %s", type(err).__name__)
     return {"status": "handed_over", "run": case.run}

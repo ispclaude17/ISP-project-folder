@@ -9,7 +9,7 @@ from checker.intake.service import ServiceError
 from checker.intake.web import Deps, run
 from tests import packs
 from tests.packs import LabelledLineModel
-from tests.test_service import FakeStore
+from tests.test_service import FakeStore, sharma_registry
 
 
 def deps(store: FakeStore | None = None, user: str = "user-1") -> Deps:
@@ -20,7 +20,7 @@ def deps(store: FakeStore | None = None, user: str = "user-1") -> Deps:
             raise ServiceError("please sign in again", 401)
         return user
 
-    return Deps(verify=verify, store_for=lambda jwt: the_store, model=LabelledLineModel(), ocr=None)
+    return Deps(verify=verify, store_for=lambda jwt: the_store, model=LabelledLineModel(), ocr=None, registry=sharma_registry())
 
 
 def call(action: str, body: dict[str, Any] | bytes, token: str | None = "good-token", d: Deps | None = None) -> tuple[int, dict[str, Any]]:
@@ -87,5 +87,5 @@ def test_the_daily_cap_gets_a_plain_message_not_a_500() -> None:
     body = {"case_id": "case-1", "slot": "gst", "file_path": "case-1/gst/gst.pdf", "file_name": "gst.pdf"}
     for err, code in ((DailyCapReached("cap"), 429),):
         d = deps(store)
-        d = Deps(d.verify, d.store_for, Failing(err), None)
+        d = Deps(d.verify, d.store_for, Failing(err), None, d.registry)
         assert call("upload", body, d=d)[0] == code

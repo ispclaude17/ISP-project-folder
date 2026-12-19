@@ -1,6 +1,6 @@
 # Onboarding checker: glossary
 
-Words with a specific meaning in this project. Use these terms and no synonyms. Status: Intake terms agreed on 2026-12-19; Verification, Case summary, Decision and Letter terms are added when those agents are grilled.
+Words with a specific meaning in this project. Use these terms and no synonyms. Status: Intake terms agreed on 2026-12-19; Verification terms started on 2026-12-19 (rule terms added; the model's loop, privacy, demo data and testing still to grill); Case summary, Decision and Letter terms are added when those agents are grilled.
 
 ## Intake
 
@@ -34,6 +34,37 @@ Words with a specific meaning in this project. Use these terms and no synonyms. 
 
 **Error**: The only two reasons Intake stops a case. *Wrong or unsupported file*, with reason codes `FORMAT_UNSUPPORTED`, `FILE_TOO_LARGE`, `TOO_MANY_PAGES`, `FILE_CORRUPT_OR_LOCKED`, `FILE_UNREADABLE`, `WRONG_DOCUMENT`; and *Missing required document*, with `REQUIREMENT_MISSING`. A reason names the slot and page, never a document value. An identical re-upload is a notice, not an error.
 
+## Verification
+
+**Check**: One required comparison or look-up on an application record (for example "GSTIN check digit", "GSTIN holder PAN equals the PAN on the PAN card", "business name agrees across documents"). Code builds the full list of checks for a Run from the catalog, tagged `RBI` or `bank`. Every check ends with exactly one status.
+
+**Check status**: `verified`, `mismatch`, `invalid` (wrong format or check digit), `expired`, `needs_review`, `source_unavailable`, `not_checked` (no data to check, for example a document declared not applicable). Only code can set `verified`.
+
+**Grade**: How a status is shown: Verified, Needs review, Failed. `not_checked` is shown as its own grey grade, never as a pass.
+
+**Source**: Where a check looks a value up. In this project a pretend registry (PAN, GSTIN, registration records) holding made-up records.
+
+**As-of date**: The date a Run's checks are judged against, such as expiry. It is the day Verification starts, stored on the Run.
+
+**Similarity**: A number from code, from comparing two normalised names or addresses. Deterministic and reproducible. It is not model confidence. Bands turn it into a status.
+
+**Citation**: The exact document page or registry record a check result rests on. Every check carries one.
+
+**Model flag**: A model's reason for moving a `verified` check to `needs_review`. The only power the model has over a status.
+
+**Rule**: A person-approved rewrite of a harmless name or address difference (for example "Pvt." = "Private"), from a closed list of types: abbreviation, spacing, word order, known spelling variant. Applied only by code, only to name and address comparison, before similarity is scored. Has a field kind (name, address or either), an optional business type, and a risk level set by code. It can never change `expired`, `invalid`, `mismatch` or `source_unavailable`, and never touches an identifier check.
+
+**Suggestion**: A rule proposed by the model from a fragment pair that caused `needs_review` in at least 3 different cases. Waits in an inbox. It is not a rule until a person approves it.
+
+**Rule set version**: The numbered state of all rules. Every approval, edit or switch-off makes a new version. Every check result stores the version used, so old results never change.
+
+**Replay**: Running a rule over stored past Runs to show what would move, before approval. Approval is blocked if an item moves away from `needs_review` to anything but `verified`, or if a planted-mismatch case would become `verified`.
+
+**Verified under a rule**: A check that reached the verified band only because an approved rule rewrote a fragment. Shown with the rule id and its approver.
+
+**Re-check**: A manual repeat of Verification on the same Run's record. It creates a new attempt kept beside the old one. A request for more documents is not a re-check: it is a new Run.
+
 ## Avoid
 
 "Application" and "submission" for a run or the record. "Validation" for what Intake does: Intake sorts and reads, and Verification checks. "Verified" anywhere in Intake: only Verification's code can say it.
+"Score" for a model's confidence: Intake has none; Verification has **Similarity**, from code. "Verification run" for a separate numbering: there is one Run number for the whole case. "Source of truth" for the pretend registry.
