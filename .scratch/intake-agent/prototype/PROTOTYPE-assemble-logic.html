@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>PROTOTYPE (throwaway): Intake requirements and flags</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#1d2433;--mute:#667085;--line:#e4e7ec;--bg:#fafafa;--acc:#4338ca;--accbg:#eef2ff;--err:#b42318}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:0 0 10px;letter-spacing:.02em}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:middle}
+.intro{background:#fff;border:1px solid var(--line);border-left:3px solid var(--acc);padding:12px 16px;border-radius:6px;margin:14px 0 20px;color:#344054}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:16px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:var(--acc)}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.next{outline:2px solid var(--acc);outline-offset:1px}button.done{opacity:.45}
+select,input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-top:1px solid var(--line);vertical-align:top;font-size:14px}th{border-top:0;color:var(--mute);font-weight:600;font-size:12px}
+.s-met{color:var(--acc);font-weight:600}.s-missing{color:var(--err);font-weight:600}.s-na{color:var(--mute);font-weight:600}
+.muted{color:var(--mute)}.err{color:var(--err)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:600}
+.log div{padding:3px 0;border-top:1px solid var(--line);font-size:13px}.log .error{color:var(--err)}.log .ok{color:var(--acc)}
+.flag{padding:4px 0;border-top:1px solid var(--line);font-size:14px}code{background:#f2f4f7;padding:0 4px;border-radius:3px;font-size:12.5px}
+details{margin-top:8px}pre{white-space:pre-wrap;font-size:12px;background:#f2f4f7;padding:10px;border-radius:6px;max-height:260px;overflow:auto}
+</style></head><body><main>
+<h1><span class="tag">PROTOTYPE</span>Intake: what is missing, and what gets flagged?</h1>
+<div class="intro"><b>The question this answers:</b> when an applicant declares a business type, lists their people and drops files into slots (some bad), does the way Intake decides <i>complete / missing / not applicable</i> and raises <i>flags</i> feel right? Watch especially: the "any two of" rule, one file counting for two requirements, not-applicable reasons that are allowed or refused, and the rule that an error never loses earlier uploads. Throwaway: nothing is saved, and no AI or OCR is involved. The logic is the pure <code>Intake</code> module in the script; the page is a thin shell.</div>
+<div class="tabs" id="tabs"></div>
+<div id="walk"></div>
+<div class="grid"><div id="left"></div><div id="right"></div></div>
+</main>
+<script>
+/* ===== Pure logic module: no DOM in here. This is the part worth lifting into checker/intake. ===== */
+const Intake = (() => {
+  const DOCS = {application_form:'Application form',entity_pan:'Business PAN card',person_pan:'Personal PAN card',identity_doc:'Identity document',gst:'GST certificate',udyam:'Udyam certificate',shop_est:'Shop and establishment certificate',trade_licence:'Trade licence',iec:'Import-export code (IEC)',itr:'Income tax return',utility_bill:'Utility bill',premises_proof:'Business-premises address proof',partnership_deed:'Partnership deed',firm_reg:'Firm registration certificate',authority_letter:"Partners' authority letter",llp_agreement:'LLP agreement',cert_inc:'Certificate of incorporation',moa:'Memorandum of Association',aoa:'Articles of Association',resolution:'Board or partners\u2019 resolution',nominee_consent:'Nominee consent (OPC)'};
+  const TYPES = {proprietorship:'Sole proprietorship',partnership:'Partnership firm',llp:'LLP',private_limited:'Private limited company',opc:'One-person company (OPC)'};
+  const ALLOWED = {partnership_deed:['partnership'],firm_reg:['partnership'],authority_letter:['partnership'],llp_agreement:['llp'],moa:['private_limited','opc'],aoa:['private_limited','opc'],cert_inc:['llp','private_limited','opc'],nominee_consent:['opc']};
+  const DEEDISH = new Set(['partnership_deed','llp_agreement','moa','aoa','resolution','cert_inc']);
+  const NA_TEXT = {BELOW_GST_THRESHOLD:'turnover below the GST threshold',UNREGISTERED_FIRM:'the firm is not registered',FORM_60_INSTEAD:'no PAN, Form 60 given instead',NOT_YET_ISSUED:'not yet issued',DOES_NOT_APPLY_TO_THIS_BUSINESS:'does not apply to this business'};
+  const norm = s => (s||'').toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+  const dt = key => key.split('|')[0], who = key => key.split('|')[1] || null;
+  const label = key => DOCS[dt(key)] + (who(key) ? ' \u00b7 ' + who(key) : '');
+  const bankNA = d => ['NOT_YET_ISSUED','DOES_NOT_APPLY_TO_THIS_BUSINESS'].concat(d === 'gst' ? ['BELOW_GST_THRESHOLD'] : []);
+  const one = (tag, d, na) => ({id: tag+':'+d, label: DOCS[d] || label(d), tag, kind:'all', docs:[d], na: na || (tag === 'bank' ? bankNA(dt(d)) : [])});
+
+  function entityReqs(t) {
+    const R = d => one('RBI', d), B = d => one('bank', d);
+    if (t === 'proprietorship') return [
+      {id:'RBI:biz-proof', label:'Any 2 business proofs', tag:'RBI', kind:'atleast', n:2, docs:['udyam','shop_est','gst','trade_licence','iec','itr','utility_bill'], na:[]},
+      B('application_form'), B('premises_proof'), B('udyam')];
+    if (t === 'partnership') return [R('partnership_deed'), one('RBI','firm_reg',['UNREGISTERED_FIRM']), R('entity_pan'), B('application_form'), B('gst'), B('premises_proof'), B('authority_letter')];
+    if (t === 'llp') return ['llp_agreement','cert_inc','entity_pan','gst','resolution','premises_proof','application_form'].map(B);
+    const co = [R('cert_inc'),R('moa'),R('aoa'),R('entity_pan'),R('resolution'),B('application_form'),B('gst'),B('premises_proof')];
+    return t === 'opc' ? co.concat([B('nominee_consent')]) : co;
+  }
+  function reqsOf(s) {
+    const out = [{id:'RBI:people', label:'At least one person listed', tag:'RBI', kind:'people', docs:[], na:[]}].concat(entityReqs(s.type));
+    s.people.forEach(p => { out.push(one('RBI','identity_doc|'+p.name)); out.push(one('RBI','person_pan|'+p.name,['FORM_60_INSTEAD'])); });
+    return out;
+  }
+  const init = () => ({type:'partnership', name:'Sharma Traders', people:[], slots:{}, na:{}, slotMsg:{}, log:[], run:1, submitted:null});
+  const cur = (s,k) => s.slots[k] && s.slots[k].current;
+
+  function assemble(s) {
+    const reqs = reqsOf(s).map(r => {
+      let status, detail = '';
+      if (r.kind === 'people') status = s.people.length ? 'met' : 'missing';
+      else if (r.kind === 'atleast') { const have = r.docs.filter(k => cur(s,k)).length; status = have >= r.n ? 'met' : 'missing'; detail = have+' of '+r.n+' uploaded'; }
+      else if (cur(s, r.docs[0])) { status = 'met'; detail = cur(s, r.docs[0]).name; }
+      else if (s.na[r.id]) { status = 'na'; detail = NA_TEXT[s.na[r.id]]; }
+      else status = 'missing';
+      return Object.assign({}, r, {status, detail});
+    });
+    const flags = [], files = Object.keys(s.slots).filter(k => cur(s,k));
+    files.forEach(k => { const t = dt(k); if (ALLOWED[t] && !ALLOWED[t].includes(s.type)) flags.push({code:'TYPE_MISMATCH', text:DOCS[t]+' uploaded, but the declared type is '+TYPES[s.type]+'.'}); });
+    const listed = new Set(s.people.map(p => norm(p.name))), seen = {};
+    files.forEach(k => { const f = cur(s,k); f.named.forEach(n => { if (!listed.has(norm(n))) (seen[n] = seen[n] || []).push(DOCS[dt(k)]); }); });
+    Object.keys(seen).forEach(n => flags.push({code:'PERSON_NOT_LISTED', text:n+' is named in '+seen[n].join(', ')+' but is not in the declared people list.'}));
+    Object.keys(s.na).forEach(id => { const r = reqs.find(x => x.id === id); if (r) flags.push({code:'NOT_APPLICABLE_DECLARED', text:r.label+' ('+r.tag+'): '+NA_TEXT[s.na[id]]+'.'}); });
+    const names = files.map(k => ({doc:DOCS[dt(k)], value:cur(s,k).bizName})).filter(x => x.value);
+    const conflicts = new Set(names.map(x => norm(x.value))).size > 1 ? names : [];
+    const missing = reqs.filter(r => r.status === 'missing');
+    return {run:s.run, declared:{type:TYPES[s.type], name:s.name, people:s.people}, requirements:reqs, missing, complete:missing.length === 0, flags, conflicts, namesSideBySide:names};
+  }
+
+  function reduce(prev, a) {
+    const s = structuredClone(prev);
+    const log = (kind, text) => s.log.unshift({kind, text});
+    const err = (key, code, text) => { s.slotMsg[key] = {kind:'error', text:code+': '+text}; log('error', label(key)+' \u2192 '+code+': '+text); return s; };
+    const locked = ['reset','newRun','aiClaimsComplete'].indexOf(a.t) < 0 && s.submitted;
+    if (locked) { log('notice', 'Run '+s.run+' is already handed over. In the real flow an analyst asks for more documents and a new run starts.'); return s; }
+    switch (a.t) {
+      case 'reset': return init();
+      case 'setType': s.type = a.v; log('info', 'Declared type: '+TYPES[a.v]+'. Earlier uploads are kept; requirements and flags are recalculated.'); return s;
+      case 'setName': s.name = a.v; log('info', 'Declared business name: '+a.v); return s;
+      case 'addPerson': if (!a.name || s.people.some(p => norm(p.name) === norm(a.name))) return s; s.people.push({name:a.name, role:a.role}); log('info', 'Person added: '+a.name+' ('+a.role+')'); return s;
+      case 'removePerson': s.people = s.people.filter(p => p.name !== a.name); log('info', 'Person removed: '+a.name+'. Their uploads stay, and will now be flagged as unlisted.'); return s;
+      case 'drop': {
+        const key = a.slot, t = dt(key), person = who(key), v = a.variant;
+        if (v === 'heic') return err(key, 'FORMAT_UNSUPPORTED', 'This is a .heic file. Supported formats: PDF, JPG, PNG.');
+        if (v === 'big') return err(key, 'FILE_TOO_LARGE', 'The file is 11 MB; the limit is 10 MB.');
+        if (v === 'blank') return err(key, 'FILE_UNREADABLE', 'No readable English text was found on the pages.');
+        if (v === 'wrongdoc') return err(key, 'WRONG_DOCUMENT', 'Uploaded as "'+DOCS[t]+'" but the content reads as "'+DOCS[t === 'trade_licence' ? 'gst' : 'trade_licence']+'".');
+        const bizName = person ? null : (v === 'diffname' ? s.name+' & Co' : s.name);
+        const named = person ? [v === 'otherperson' ? 'Mohan Verma' : person] : (DEEDISH.has(t) ? s.people.map(p => p.name).concat(v === 'otherperson' ? ['Mohan Verma'] : []) : []);
+        const file = {name:t+(person ? '-'+person.split(' ')[0].toLowerCase() : '')+'.pdf', bizName, named, hash:[key, bizName, named.join(), v === 'replacement' ? 'v2' : ''].join('#')};
+        const slot = s.slots[key] = s.slots[key] || {current:null, history:[]};
+        if (slot.current && slot.current.hash === file.hash) { s.slotMsg[key] = {kind:'notice', text:'ALREADY_UPLOADED: an identical file is already here (a notice, not an error).'}; log('notice', label(key)+' \u2192 already uploaded, nothing changed.'); return s; }
+        if (slot.current) { slot.history.push(slot.current); log('ok', label(key)+' replaced. The earlier file stays in history.'); } else log('ok', label(key)+' received.');
+        slot.current = file; delete s.slotMsg[key]; return s;
+      }
+      case 'declareNA': {
+        const r = reqsOf(s).find(x => x.id === a.req);
+        if (!r || r.kind !== 'all') return s;
+        if (cur(s, r.docs[0])) { log('notice', r.label+' is already uploaded, so there is nothing to declare.'); return s; }
+        if (!r.na.includes(a.reason)) {
+          const why = r.na.length ? 'Only these reasons are allowed here: '+r.na.map(x => NA_TEXT[x]).join('; ')+'.' : 'This is a legal minimum (RBI) with no legal alternative, so it cannot be marked not applicable.';
+          log('error', 'NA_NOT_ALLOWED \u2192 '+r.label+' ('+r.tag+'): '+(NA_TEXT[a.reason] || a.reason)+' refused. '+why); return s;
+        }
+        s.na[r.id] = a.reason; log('ok', r.label+' marked not applicable: '+NA_TEXT[a.reason]+'. Recorded and passed on, it never stops the case.'); return s;
+      }
+      case 'undoNA': delete s.na[a.req]; log('info', 'Not-applicable declaration withdrawn.'); return s;
+      case 'aiClaimsComplete': { const m = assemble(s).missing.length; log('notice', 'The AI says "this pack is complete". Ignored: code decides completeness, and code counts '+m+' missing.'); return s; }
+      case 'submit': {
+        const rec = assemble(s);
+        if (!rec.complete) { log('error', 'REQUIREMENT_MISSING \u2192 Cannot hand over yet. Missing: '+rec.missing.map(r => r.label).join('; ')+'.'); return s; }
+        s.submitted = rec; log('ok', 'Run '+s.run+' handed to Verification as one application record ('+rec.flags.length+' flag(s), '+(rec.conflicts.length ? 'name conflict kept as both values' : 'no conflicts')+').'); return s;
+      }
+      case 'newRun': s.run += 1; s.submitted = null; log('info', 'Run '+s.run+' started. Run '+(s.run-1)+' is kept unchanged; uploads carry over.'); return s;
+    }
+    return s;
+  }
+  return {DOCS, TYPES, NA_TEXT, init, reduce, assemble, reqsOf, label, dt, who};
+})();
+
+/* ===== Throwaway page shell ===== */
+let state = Intake.init(), variant = 'good', tab = 'free', stepsDone = 0;
+const E = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dispatch = a => { state = Intake.reduce(state, a); render(); };
+const P = (n, r) => ({t:'addPerson', name:n, role:r});
+const D = (slot, variant) => ({t:'drop', slot, variant: variant || 'good'});
+const VARIANTS = {good:'a good file for this slot',wrongdoc:'a file whose content is a different document',heic:'a .heic phone photo',big:'an 11 MB file',blank:'a scan with no readable text',same:'the same file again',replacement:'a corrected file (replaces the old one)',diffname:'a good file with a slightly different business name',otherperson:'a good file naming Mohan Verma (not in the list)'};
+const SCEN = [
+ {id:'s1',title:'1. Clean partnership',desc:'Sharma Traders, a partnership with two partners. Everything arrives, nothing odd. Watch the requirements table turn from missing to met, and the tags (RBI or bank).',steps:[
+  {l:'Declare a partnership called Sharma Traders',a:[{t:'setType',v:'partnership'},{t:'setName',v:'Sharma Traders'}]},
+  {l:'List the two partners',a:[P('Asha Sharma','partner'),P('Ravi Sharma','partner')]},
+  {l:'Upload the legal documents (deed, firm registration, firm PAN)',a:['partnership_deed','firm_reg','entity_pan'].map(x=>D(x))},
+  {l:'Upload the bank documents (form, GST, premises proof, authority letter)',a:['application_form','gst','premises_proof','authority_letter'].map(x=>D(x))},
+  {l:"Upload each partner's identity document and PAN",a:['Asha Sharma','Ravi Sharma'].flatMap(n=>[D('identity_doc|'+n),D('person_pan|'+n)])},
+  {l:'Submit: hand over to Verification',a:[{t:'submit'}]}]},
+ {id:'s2',title:'2. Sole proprietor: "any two of"',desc:'A proprietor needs any 2 business proofs (RBI) and, as bank practice, an Udyam certificate. Watch one Udyam file count for both. GST is just one option, not compulsory.',steps:[
+  {l:'Declare a sole proprietorship, list the proprietor',a:[{t:'setType',v:'proprietorship'},{t:'setName',v:'Kaveri Kirana'},P('Kaveri Desai','proprietor')]},
+  {l:'Upload the form, premises proof, and the proprietor\u2019s identity and PAN',a:[D('application_form'),D('premises_proof'),D('identity_doc|Kaveri Desai'),D('person_pan|Kaveri Desai')]},
+  {l:'Upload an Udyam certificate (counts 1 of 2 and satisfies the bank item)',a:[D('udyam')]},
+  {l:'Try to submit: refused, only 1 of 2 business proofs',a:[{t:'submit'}]},
+  {l:'Upload a shop and establishment certificate (the 2nd proof)',a:[D('shop_est')]},
+  {l:'Submit: now complete, with no GST at all',a:[{t:'submit'}]}]},
+ {id:'s3',title:'3. Bad files never lose good ones',desc:'Four kinds of bad upload on the GST slot. Each gives a fixed reason code and the slot keeps what it had. The AI saying "complete" changes nothing. A second, different good file replaces the first, which stays in history.',steps:[
+  {l:'Declare a partnership with one partner and upload the deed',a:[{t:'setType',v:'partnership'},{t:'setName',v:'Sharma Traders'},P('Asha Sharma','partner'),D('partnership_deed')]},
+  {l:'Drop a .heic photo on the GST slot',a:[D('gst','heic')]},
+  {l:'Drop an 11 MB file on the GST slot',a:[D('gst','big')]},
+  {l:'Drop a trade licence into the GST slot (wrong document)',a:[D('gst','wrongdoc')]},
+  {l:'Drop a good GST certificate',a:[D('gst')]},
+  {l:'Drop the same file again (a notice, not an error)',a:[D('gst','same')]},
+  {l:'Drop a corrected file (replaces, old one kept)',a:[D('gst','replacement')]},
+  {l:'The AI claims the pack is complete',a:[{t:'aiClaimsComplete'}]}]},
+ {id:'s4',title:'4. Flags: wrong type, unlisted person',desc:'The applicant declares a sole proprietorship but a partnership deed turns up, and an identity document names someone not in the list. Neither stops the case. Both become flags that go to Verification.',steps:[
+  {l:'Declare a sole proprietorship with one person',a:[{t:'setType',v:'proprietorship'},{t:'setName',v:'Kaveri Kirana'},P('Kaveri Desai','proprietor')]},
+  {l:'Drop a partnership deed as an extra document',a:[D('partnership_deed')]},
+  {l:'Drop an identity document that names Mohan Verma',a:[D('identity_doc|Kaveri Desai','otherperson')]},
+  {l:'Change the declared type to partnership (uploads kept, flags recalculated)',a:[{t:'setType',v:'partnership'}]}]},
+ {id:'s5',title:'5. Not applicable: allowed or refused',desc:'The applicant tries to waive things. RBI items have no waiver, except their legal alternative. Bank items accept a short list of reasons. Everything accepted is recorded as a flag, never an error.',steps:[
+  {l:'Declare a partnership with one partner',a:[{t:'setType',v:'partnership'},{t:'setName',v:'Anand Spices'},P('Anand Joshi','partner')]},
+  {l:'Try to waive the business PAN (RBI, no alternative): refused',a:[{t:'declareNA',req:'RBI:entity_pan',reason:'NOT_YET_ISSUED'}]},
+  {l:'Waive GST: turnover below the threshold (bank): accepted',a:[{t:'declareNA',req:'bank:gst',reason:'BELOW_GST_THRESHOLD'}]},
+  {l:'Waive firm registration: the firm is not registered (RBI legal alternative): accepted',a:[{t:'declareNA',req:'RBI:firm_reg',reason:'UNREGISTERED_FIRM'}]},
+  {l:'Waive the partner\u2019s PAN with a wrong reason: refused',a:[{t:'declareNA',req:'RBI:person_pan|Anand Joshi',reason:'NOT_YET_ISSUED'}]},
+  {l:'Waive the partner\u2019s PAN with Form 60 instead: accepted',a:[{t:'declareNA',req:'RBI:person_pan|Anand Joshi',reason:'FORM_60_INSTEAD'}]}]},
+ {id:'s6',title:'6. Two documents disagree',desc:'Two documents give slightly different business names. Intake does not choose. It keeps both values side by side and passes the conflict on, because judging it is Verification\u2019s job.',steps:[
+  {l:'Declare a partnership and upload a GST certificate',a:[{t:'setType',v:'partnership'},{t:'setName',v:'Sharma Traders'},P('Asha Sharma','partner'),D('gst')]},
+  {l:'Upload an application form with a different business name',a:[D('application_form','diffname')]}]}
+];
+
+function renderLeft() {
+  const types = Object.entries(Intake.TYPES).map(([k,v]) => `<option value="${k}" ${state.type===k?'selected':''}>${v}</option>`).join('');
+  const rec = Intake.assemble(state);
+  const slotKeys = []; rec.requirements.forEach(r => r.docs.forEach(k => { if (!slotKeys.includes(k)) slotKeys.push(k); }));
+  Object.keys(state.slots).forEach(k => { if (!slotKeys.includes(k)) slotKeys.push(k); });
+  const rows = slotKeys.map(k => { const sl = state.slots[k], c = sl && sl.current, m = state.slotMsg[k];
+    return `<tr><td>${E(Intake.label(k))}</td><td>${c ? E(c.name)+(sl.history.length?` <span class="muted">(+${sl.history.length} in history)</span>`:'') : '<span class="muted">empty</span>'}${m?`<div class="${m.kind==='error'?'err':'muted'}" style="font-size:12.5px">${E(m.text)}</div>`:''}</td><td><button data-a='${E(JSON.stringify({t:'drop',slot:k,variant:'@V'}))}'>Drop file</button></td></tr>`; }).join('');
+  const extra = Object.keys(Intake.DOCS).map(k => `<option value="${k}">${E(Intake.DOCS[k])}</option>`).join('');
+  return `<div class="card"><h2>What the applicant declared</h2>
+   <div class="row"><select id="type">${types}</select><input id="name" value="${E(state.name)}" placeholder="Business name"></div>
+   <div class="row muted">People: ${state.people.length ? state.people.map(p=>`${E(p.name)} (${p.role}) <button data-a='${E(JSON.stringify({t:'removePerson',name:p.name}))}'>remove</button>`).join(' \u00b7 ') : 'none yet'}</div>
+   <div class="row"><input id="pname" placeholder="Person's name"><select id="prole"><option>proprietor</option><option>partner</option><option>director</option><option>signatory</option></select><button id="addp">Add person</button></div></div>
+  <div class="card"><h2>Upload slots</h2>
+   <div class="row">File to drop: <select id="variant">${Object.entries(VARIANTS).map(([k,v])=>`<option value="${k}" ${variant===k?'selected':''}>${E(v)}</option>`).join('')}</select></div>
+   <table><tr><th>Slot</th><th>Current file</th><th></th></tr>${rows}</table>
+   <div class="row"><select id="extradoc">${extra}</select><button id="addx">Drop as an extra document</button></div></div>
+  <div class="card"><h2>Free-play actions</h2><div class="row">
+   <button class="pri" data-a='{"t":"submit"}'>Submit (hand to Verification)</button>
+   <button data-a='{"t":"aiClaimsComplete"}'>The AI says "complete"</button>
+   <button data-a='{"t":"newRun"}'>Analyst asks for more documents: new run</button>
+   <button data-a='{"t":"reset"}'>Reset</button></div></div>`;
+}
+function renderRight() {
+  const rec = state.submitted || Intake.assemble(state);
+  const NAopts = r => r.kind==='all' && r.status==='missing' ? `<select data-na="${E(r.id)}"><option value="">waive\u2026</option>${Object.keys(Intake.NA_TEXT).map(k=>`<option value="${k}">${E(Intake.NA_TEXT[k])}</option>`).join('')}</select>` : (r.status==='na' ? `<button data-a='${E(JSON.stringify({t:'undoNA',req:r.id}))}'>withdraw</button>` : '');
+  const reqRows = rec.requirements.map(r => `<tr><td><span class="tag">${r.tag}</span>${E(r.label)}</td><td class="s-${r.status}">${{met:'met',missing:'missing',na:'not applicable'}[r.status]}<div class="muted" style="font-weight:400;font-size:12.5px">${E(r.detail||'')}</div></td><td>${state.submitted?'':NAopts(r)}</td></tr>`).join('');
+  return `<div class="card"><h2>Requirements ${state.submitted?'<span class="tag">HANDED OVER, run '+state.run+'</span>':'(run '+state.run+', live)'}</h2>
+   <div style="margin-bottom:6px">${rec.complete?'<b class="s-met">Complete</b>':'<b class="s-missing">'+rec.missing.length+' missing</b>'} <span class="muted">(decided by code)</span></div>
+   <table><tr><th>Requirement</th><th>Status</th><th></th></tr>${reqRows}</table></div>
+  <div class="card"><h2>Flags (never stop a case)</h2>${rec.flags.length?rec.flags.map(f=>`<div class="flag"><code>${f.code}</code> ${E(f.text)}</div>`).join(''):'<span class="muted">none</span>'}</div>
+  <div class="card"><h2>Conflicts between documents</h2>${rec.conflicts.length?rec.conflicts.map(c=>`<div class="flag">${E(c.doc)}: <b>${E(c.value)}</b></div>`).join('')+'<div class="muted">Both values are kept. Judging them is Verification\u2019s job.</div>':'<span class="muted">none</span>'}</div>
+  <div class="card"><h2>What just happened</h2><div class="log">${state.log.slice(0,12).map(l=>`<div class="${l.kind}">${E(l.text)}</div>`).join('')||'<span class="muted">Nothing yet.</span>'}</div>
+   <details><summary class="muted">Application record (raw, what Verification would receive)</summary><pre>${E(JSON.stringify(rec,null,1))}</pre></details></div>`;
+}
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = `<button data-tab="free" class="${tab==='free'?'on':''}">Free play</button>` + SCEN.map(s => `<button data-tab="${s.id}" class="${tab===s.id?'on':''}">${E(s.title)}</button>`).join('');
+  const sc = SCEN.find(s => s.id === tab), w = document.getElementById('walk');
+  w.innerHTML = sc ? `<div class="card"><h2>${E(sc.title)}</h2><p class="muted" style="margin-top:0">${E(sc.desc)}</p>${sc.steps.map((st,i)=>`<div class="row"><button data-step="${i}" class="${i<stepsDone?'done':i===stepsDone?'next':''}">${i+1}. ${E(st.l)}</button></div>`).join('')}</div>` : '';
+}
+function render() {
+  renderTabs();
+  document.getElementById('left').innerHTML = renderLeft();
+  document.getElementById('right').innerHTML = renderRight();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tab) { tab = t.dataset.tab; stepsDone = 0; if (tab !== 'free') state = Intake.init(); return render(); }
+  if (t.dataset.step !== undefined) { const st = SCEN.find(s => s.id === tab).steps[+t.dataset.step]; st.a.forEach(a => { state = Intake.reduce(state, a); }); stepsDone = Math.max(stepsDone, +t.dataset.step + 1); return render(); }
+  if (t.dataset.a) { dispatch(JSON.parse(t.dataset.a.replace('@V', variant))); return; }
+  if (t.id === 'addp') { const n = document.getElementById('pname').value.trim(); if (n) dispatch({t:'addPerson', name:n, role:document.getElementById('prole').value}); return; }
+  if (t.id === 'addx') { dispatch({t:'drop', slot:document.getElementById('extradoc').value, variant}); return; }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'type') dispatch({t:'setType', v:t.value});
+  else if (t.id === 'name') dispatch({t:'setName', v:t.value});
+  else if (t.id === 'variant') { variant = t.value; }
+  else if (t.dataset.na && t.value) dispatch({t:'declareNA', req:t.dataset.na, reason:t.value});
+});
+render();
+</script></body></html>

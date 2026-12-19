@@ -1,0 +1,30 @@
+[project]
+name = "checker"
+version = "0.1.0"
+description = "Small-business onboarding checker: Intake agent (made-up data only)"
+requires-python = ">=3.11"
+dependencies = ["pypdf", "pillow", "pypdfium2", "httpx", "anthropic"]
+
+[project.optional-dependencies]
+dev = ["pytest", "mypy", "fpdf2"]
+ocr = ["rapidocr-onnxruntime"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"checker.intake" = ["catalog.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+mypy_path = "src"
+files = ["src", "tests"]

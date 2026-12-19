@@ -7,6 +7,7 @@ import Try from './pages/Try'
 import Trust from './pages/Trust'
 import About from './pages/About'
 import Login from './pages/Login'
+import Intake from './pages/Intake'
 
 export default function App() {
   const route = useRoute()
@@ -17,6 +18,7 @@ export default function App() {
       {route === 'home' && <Home />}
       {route === 'how' && <How />}
       {route === 'try' && <Try user={user} />}
+      {route === 'intake' && <Intake user={user} />}
       {route === 'trust' && <Trust />}
       {route === 'about' && <About />}
       {route === 'login' && <Login user={user} />}

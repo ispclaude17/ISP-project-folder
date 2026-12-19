@@ -1,0 +1,18 @@
+{
+  "declared": {
+    "business_type": "partnership",
+    "business_name": "Sharma Traders",
+    "people": [{"name": "Asha Sharma", "role": "partner"}, {"name": "Ravi Sharma", "role": "partner"}]
+  },
+  "readings": [
+    {"document_type": "partnership_deed", "file_name": "deed.pdf", "business_name": "Sharma Traders", "named_people": ["Asha Sharma", "Ravi Sharma", "Mohan Verma"]},
+    {"document_type": "entity_pan", "file_name": "firm-pan.pdf", "business_name": "Sharma Traders"},
+    {"document_type": "application_form", "file_name": "form.pdf", "business_name": "Sharma Traders & Co"},
+    {"document_type": "identity_doc", "file_name": "asha-id.pdf", "person": "Asha Sharma"},
+    {"document_type": "person_pan", "file_name": "asha-pan.pdf", "person": "Asha Sharma"}
+  ],
+  "not_applicable": [
+    {"requirement_id": "bank:gst", "reason": "BELOW_GST_THRESHOLD"},
+    {"requirement_id": "rbi:entity_pan", "reason": "NOT_YET_ISSUED"}
+  ]
+}

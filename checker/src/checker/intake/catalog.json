@@ -1,0 +1,748 @@
+{
+  "note": "Requirements by entity type: RBI minimum plus general bank practice (ADR 0005). Placeholder until a real bank checklist exists. RBI paragraph numbers are TO BE VERIFIED against the RBI KYC Master Direction PDF. LLP is tagged bank throughout: the RBI text read names no LLP list. Source: docs/research/kyc-documents-by-entity-type.md",
+  "bank_na_reasons": [
+    "NOT_YET_ISSUED",
+    "DOES_NOT_APPLY_TO_THIS_BUSINESS"
+  ],
+  "document_labels": {
+    "application_form": "Application form",
+    "entity_pan": "Business PAN card",
+    "person_pan": "Personal PAN card",
+    "identity_doc": "Identity document",
+    "gst": "GST certificate",
+    "udyam": "Udyam certificate",
+    "shop_est": "Shop and establishment certificate",
+    "trade_licence": "Trade licence",
+    "iec": "Import-export code (IEC)",
+    "itr": "Income tax return",
+    "utility_bill": "Utility bill",
+    "premises_proof": "Business-premises address proof",
+    "partnership_deed": "Partnership deed",
+    "firm_reg": "Firm registration certificate",
+    "authority_letter": "Partners' authority letter",
+    "llp_agreement": "LLP agreement",
+    "cert_inc": "Certificate of incorporation",
+    "moa": "Memorandum of Association",
+    "aoa": "Articles of Association",
+    "resolution": "Board or partners' resolution",
+    "nominee_consent": "Nominee consent (OPC)"
+  },
+  "document_allowed_types": {
+    "partnership_deed": [
+      "partnership"
+    ],
+    "firm_reg": [
+      "partnership"
+    ],
+    "authority_letter": [
+      "partnership"
+    ],
+    "llp_agreement": [
+      "llp"
+    ],
+    "moa": [
+      "private_limited",
+      "opc"
+    ],
+    "aoa": [
+      "private_limited",
+      "opc"
+    ],
+    "cert_inc": [
+      "llp",
+      "private_limited",
+      "opc"
+    ],
+    "nominee_consent": [
+      "opc"
+    ]
+  },
+  "entity_types": {
+    "proprietorship": {
+      "label": "Sole proprietorship",
+      "requirements": [
+        {
+          "id": "rbi:business_proof",
+          "label": "Any 2 business proofs",
+          "tag": "RBI",
+          "kind": "at_least",
+          "n": 2,
+          "documents": [
+            "udyam",
+            "shop_est",
+            "gst",
+            "trade_licence",
+            "iec",
+            "itr",
+            "utility_bill"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "bank:application_form",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "application_form"
+          ]
+        },
+        {
+          "id": "bank:premises_proof",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "premises_proof"
+          ]
+        },
+        {
+          "id": "bank:udyam",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "udyam"
+          ]
+        }
+      ]
+    },
+    "partnership": {
+      "label": "Partnership firm",
+      "requirements": [
+        {
+          "id": "rbi:partnership_deed",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "partnership_deed"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "rbi:firm_reg",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "firm_reg"
+          ],
+          "na_reasons": [
+            "UNREGISTERED_FIRM"
+          ]
+        },
+        {
+          "id": "rbi:entity_pan",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "entity_pan"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "bank:application_form",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "application_form"
+          ]
+        },
+        {
+          "id": "bank:gst",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "gst"
+          ],
+          "extra_na_reasons": [
+            "BELOW_GST_THRESHOLD"
+          ]
+        },
+        {
+          "id": "bank:premises_proof",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "premises_proof"
+          ]
+        },
+        {
+          "id": "bank:authority_letter",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "authority_letter"
+          ]
+        }
+      ]
+    },
+    "llp": {
+      "label": "LLP",
+      "requirements": [
+        {
+          "id": "bank:llp_agreement",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "llp_agreement"
+          ]
+        },
+        {
+          "id": "bank:cert_inc",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "cert_inc"
+          ]
+        },
+        {
+          "id": "bank:entity_pan",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "entity_pan"
+          ]
+        },
+        {
+          "id": "bank:gst",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "gst"
+          ],
+          "extra_na_reasons": [
+            "BELOW_GST_THRESHOLD"
+          ]
+        },
+        {
+          "id": "bank:resolution",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "resolution"
+          ]
+        },
+        {
+          "id": "bank:premises_proof",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "premises_proof"
+          ]
+        },
+        {
+          "id": "bank:application_form",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "application_form"
+          ]
+        }
+      ]
+    },
+    "private_limited": {
+      "label": "Private limited company",
+      "requirements": [
+        {
+          "id": "rbi:cert_inc",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "cert_inc"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "rbi:moa",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "moa"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "rbi:aoa",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "aoa"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "rbi:entity_pan",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "entity_pan"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "rbi:resolution",
+          "tag": "RBI",
+          "kind": "all",
+          "documents": [
+            "resolution"
+          ],
+          "na_reasons": []
+        },
+        {
+          "id": "bank:application_form",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "application_form"
+          ]
+        },
+        {
+          "id": "bank:gst",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "gst"
+          ],
+          "extra_na_reasons": [
+            "BELOW_GST_THRESHOLD"
+          ]
+        },
+        {
+          "id": "bank:premises_proof",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "premises_proof"
+          ]
+        }
+      ]
+    },
+    "opc": {
+      "label": "One-person company (OPC)",
+      "same_as": "private_limited",
+      "extra_requirements": [
+        {
+          "id": "bank:nominee_consent",
+          "tag": "bank",
+          "kind": "all",
+          "documents": [
+            "nominee_consent"
+          ]
+        }
+      ]
+    }
+  },
+  "person_requirements": [
+    {
+      "id": "rbi:identity_doc",
+      "tag": "RBI",
+      "document": "identity_doc",
+      "na_reasons": []
+    },
+    {
+      "id": "rbi:person_pan",
+      "tag": "RBI",
+      "document": "person_pan",
+      "na_reasons": [
+        "FORM_60_INSTEAD"
+      ]
+    }
+  ],
+  "business_name_keys": [
+    "business_name",
+    "legal_name",
+    "firm_name",
+    "entity_name",
+    "enterprise_name"
+  ],
+  "people_keys": [
+    "people_listed",
+    "partner_names",
+    "director_names",
+    "signatory_names"
+  ],
+  "document_fields": {
+    "application_form": [
+      {
+        "key": "business_name",
+        "kind": "text"
+      },
+      {
+        "key": "business_address",
+        "kind": "text"
+      },
+      {
+        "key": "phone",
+        "kind": "phone"
+      },
+      {
+        "key": "email",
+        "kind": "email"
+      },
+      {
+        "key": "people_listed",
+        "kind": "text_list"
+      }
+    ],
+    "entity_pan": [
+      {
+        "key": "pan",
+        "kind": "pan"
+      },
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "formation_date",
+        "kind": "date"
+      }
+    ],
+    "person_pan": [
+      {
+        "key": "pan",
+        "kind": "pan"
+      },
+      {
+        "key": "person_name",
+        "kind": "text"
+      },
+      {
+        "key": "date_of_birth",
+        "kind": "date"
+      },
+      {
+        "key": "father_name",
+        "kind": "text"
+      }
+    ],
+    "identity_doc": [
+      {
+        "key": "person_name",
+        "kind": "text"
+      },
+      {
+        "key": "aadhaar_last4",
+        "kind": "aadhaar"
+      },
+      {
+        "key": "date_of_birth",
+        "kind": "date"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "expiry_date",
+        "kind": "date"
+      }
+    ],
+    "gst": [
+      {
+        "key": "gstin",
+        "kind": "gstin"
+      },
+      {
+        "key": "legal_name",
+        "kind": "text"
+      },
+      {
+        "key": "trade_name",
+        "kind": "text"
+      },
+      {
+        "key": "principal_place",
+        "kind": "text"
+      },
+      {
+        "key": "registration_date",
+        "kind": "date"
+      },
+      {
+        "key": "constitution",
+        "kind": "text"
+      }
+    ],
+    "udyam": [
+      {
+        "key": "udyam_number",
+        "kind": "udyam"
+      },
+      {
+        "key": "enterprise_name",
+        "kind": "text"
+      },
+      {
+        "key": "enterprise_type",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "registration_date",
+        "kind": "date"
+      }
+    ],
+    "shop_est": [
+      {
+        "key": "business_name",
+        "kind": "text"
+      },
+      {
+        "key": "licence_number",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "issue_date",
+        "kind": "date"
+      },
+      {
+        "key": "valid_until",
+        "kind": "date"
+      },
+      {
+        "key": "issuing_authority",
+        "kind": "text"
+      }
+    ],
+    "trade_licence": [
+      {
+        "key": "business_name",
+        "kind": "text"
+      },
+      {
+        "key": "licence_number",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "issue_date",
+        "kind": "date"
+      },
+      {
+        "key": "valid_until",
+        "kind": "date"
+      },
+      {
+        "key": "issuing_authority",
+        "kind": "text"
+      }
+    ],
+    "partnership_deed": [
+      {
+        "key": "firm_name",
+        "kind": "text"
+      },
+      {
+        "key": "partner_names",
+        "kind": "text_list"
+      },
+      {
+        "key": "deed_date",
+        "kind": "date"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "profit_shares",
+        "kind": "text"
+      }
+    ],
+    "firm_reg": [
+      {
+        "key": "firm_name",
+        "kind": "text"
+      },
+      {
+        "key": "registration_number",
+        "kind": "text"
+      },
+      {
+        "key": "registration_date",
+        "kind": "date"
+      },
+      {
+        "key": "registrar",
+        "kind": "text"
+      }
+    ],
+    "cert_inc": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "incorporation_number",
+        "kind": "cin"
+      },
+      {
+        "key": "incorporation_date",
+        "kind": "date"
+      },
+      {
+        "key": "registered_office",
+        "kind": "text"
+      }
+    ],
+    "moa": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "director_names",
+        "kind": "text_list"
+      },
+      {
+        "key": "agreement_date",
+        "kind": "date"
+      }
+    ],
+    "aoa": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "director_names",
+        "kind": "text_list"
+      },
+      {
+        "key": "agreement_date",
+        "kind": "date"
+      }
+    ],
+    "llp_agreement": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "director_names",
+        "kind": "text_list"
+      },
+      {
+        "key": "agreement_date",
+        "kind": "date"
+      }
+    ],
+    "resolution": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "resolution_date",
+        "kind": "date"
+      },
+      {
+        "key": "signatory_names",
+        "kind": "text_list"
+      }
+    ],
+    "premises_proof": [
+      {
+        "key": "holder_name",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "document_date",
+        "kind": "date"
+      }
+    ],
+    "utility_bill": [
+      {
+        "key": "holder_name",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "document_date",
+        "kind": "date"
+      }
+    ],
+    "itr": [
+      {
+        "key": "name",
+        "kind": "text"
+      },
+      {
+        "key": "pan",
+        "kind": "pan"
+      },
+      {
+        "key": "assessment_year",
+        "kind": "text"
+      }
+    ],
+    "iec": [
+      {
+        "key": "name",
+        "kind": "text"
+      },
+      {
+        "key": "iec_number",
+        "kind": "text"
+      },
+      {
+        "key": "address",
+        "kind": "text"
+      },
+      {
+        "key": "issue_date",
+        "kind": "date"
+      }
+    ],
+    "authority_letter": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "letter_date",
+        "kind": "date"
+      },
+      {
+        "key": "signatory_names",
+        "kind": "text_list"
+      }
+    ],
+    "nominee_consent": [
+      {
+        "key": "entity_name",
+        "kind": "text"
+      },
+      {
+        "key": "nominee_name",
+        "kind": "text"
+      },
+      {
+        "key": "consent_date",
+        "kind": "date"
+      }
+    ]
+  },
+  "na_reason_text": {
+    "BELOW_GST_THRESHOLD": "your turnover is below the GST registration threshold",
+    "UNREGISTERED_FIRM": "the firm is not registered",
+    "FORM_60_INSTEAD": "you have no PAN and will give Form 60 instead",
+    "NOT_YET_ISSUED": "it has not been issued yet",
+    "DOES_NOT_APPLY_TO_THIS_BUSINESS": "it does not apply to your business"
+  }
+}
