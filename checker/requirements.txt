@@ -1,0 +1,9 @@
+# What Vercel installs for the functions in api/. Dev tools (pytest, mypy, fpdf2, pgserver, psycopg) are not needed here.
+httpx
+anthropic
+pypdf
+pillow
+pypdfium2
+rapidocr-onnxruntime
+opencv-python-headless
+.

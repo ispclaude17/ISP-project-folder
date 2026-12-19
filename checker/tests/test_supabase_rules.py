@@ -163,3 +163,7 @@ def test_an_applicant_can_change_only_the_not_applicable_list_of_their_case(db: 
     for column, value in (("run", "2"), ("business_type", "'llp'"), ("people", "'[]'")):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             as_user(db, ALICE).execute(f"update intake_cases set {column} = {value} where id = %s", (case,))
+
+
+def test_a_daily_cap_of_zero_allows_no_calls(db: psycopg.Connection) -> None:
+    assert as_user(db, None, "service_role").execute("select intake_take_call('2030-02-01', 0)").fetchone() == (False,)

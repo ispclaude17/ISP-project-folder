@@ -82,6 +82,7 @@ create or replace function intake_take_call(d date, lim int) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
+  if lim <= 0 then return false; end if;   -- a cap of 0 switches the model off
   insert into intake_model_calls (day, calls) values (d, 1)
   on conflict (day) do update set calls = intake_model_calls.calls + 1 where intake_model_calls.calls < lim
   returning calls into n;

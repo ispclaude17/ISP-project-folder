@@ -8,7 +8,7 @@ Photos and scans are common for small-business documents. The site is hosted on 
 ## Decision
 - Accept PDF, JPG and PNG. Any other format returns `FORMAT_UNSUPPORTED` and lists the supported formats. English only in v1.
 - OCR runs locally in the Python agent with a pip-installable library (for example RapidOCR with onnxruntime), so no document goes to a second vendor. The same text pipeline feeds the model, so grounding works the same way.
-- Limits: 10 MB per file, 20 pages per document, 10 uploads per case per hour, a daily cap on model calls, sign-in required. Virus scanning is a known gap.
+- Limits: 10 MB per file, 20 pages per document, 30 uploads per case per hour (setting `INTAKE_UPLOADS_PER_HOUR`; raised from 10 because a two-partner partnership needs 11 uploads before any retry; owner to confirm), a daily cap on model calls, sign-in required. Virus scanning is a known gap.
 - First ticket is a spike that installs the OCR library and PDF reader on Vercel and runs one photo through. If the bundle is too large or too slow, the agent moves to a container host with Tesseract. The Python code does not change.
 
 ## Consequences
