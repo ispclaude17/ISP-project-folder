@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vite/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.local
+# Built single-file sites contain your Supabase URL/key and staff emails baked in. Rebuild instead of committing.
+share/*.html

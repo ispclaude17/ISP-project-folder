@@ -1,0 +1,42 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 512 >>
+stream
+BT /F2 18 Tf 60 780 Td (APPLICATION FORM - Business Current Account) Tj ET
+BT /F1 11 Tf 60 740 Td (Business name: Shri Balaji Traders) Tj ET
+BT /F1 11 Tf 60 720 Td (State: Rajasthan) Tj ET
+BT /F1 11 Tf 60 700 Td (Registered address: 31, MI Road, Jaipur, Rajasthan 302001) Tj ET
+BT /F1 11 Tf 60 668 Td (Applicant declaration: details above are true and correct.) Tj ET
+BT /F1 11 Tf 60 648 Td (Signed: ____________   Date: 15 Dec 2026) Tj ET
+BT /F1 11 Tf 60 616 Td (SYNTHETIC DOCUMENT FOR DEMONSTRATION ONLY) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000814 00000 n 
+0000000884 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+959
+%%EOF
