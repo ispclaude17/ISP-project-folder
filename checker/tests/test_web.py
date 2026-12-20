@@ -8,7 +8,7 @@ import pytest
 from checker.intake.service import ServiceError
 from checker.intake.web import Deps, run
 from tests import packs
-from tests.packs import LabelledLineModel
+from checker.intake.demo_reader import LabelledLineModel
 from tests.test_service import FakeStore, sharma_registry
 
 

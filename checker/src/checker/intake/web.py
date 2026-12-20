@@ -73,6 +73,11 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         return 429, {"error": "The reader has reached its limit for today. Please try again tomorrow."}
 
 
+def _has_key() -> bool:
+    """True when an Anthropic key is set. Without one the backend uses the built-in reader (made-up documents only) and fixed wording."""
+    return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+
+
 def deps_from_env() -> Deps:
     """Wire the real thing. Keys come from the environment only (set in the Vercel project, never in a file)."""
     import httpx
@@ -83,6 +88,7 @@ def deps_from_env() -> Deps:
     from ..verification.lifecycle import RuleBook
     from ..verification.supabase_rules import SupabaseRuleRepo
     from .anthropic_model import AnthropicModel
+    from .demo_reader import LabelledLineModel
     from .ocr import RapidOcrEngine
     from .supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
 
@@ -92,15 +98,16 @@ def deps_from_env() -> Deps:
     down = {s.strip() for s in os.environ.get("VERIFICATION_DEMO_DOWN_SOURCE", "").split(",") if s.strip()}
     if down:  # demo switch: show source_unavailable live
         registry = DownRegistry(registry, down)
+    live = _has_key()
     return Deps(
         verify=lambda jwt: verify_user(url, anon, jwt, client=http),
         store_for=lambda jwt: SupabaseStore(url, anon, service, jwt, client=http),
-        model=AnthropicModel.from_env(counter=SupabaseCounter(url, service, client=http)),
+        model=AnthropicModel.from_env(counter=SupabaseCounter(url, service, client=http)) if live else LabelledLineModel(),
         ocr=RapidOcrEngine(),
         registry=registry,
         rules=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)).current(),
-        flagger=AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
-        letter_words=AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")),
+        flagger=AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")) if live else None,
+        letter_words=AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")) if live else None,
     )
 
 
@@ -109,6 +116,7 @@ def rules_deps_from_env() -> RulesDeps:
     import httpx
 
     from ..verification.anthropic_proposer import AnthropicProposer
+    from ..verification.heuristic_proposer import HeuristicProposer
     from ..verification.lifecycle import RuleBook
     from ..verification.supabase_rules import SupabaseRuleRepo, analyst_for, load_stored_runs
     from .supabase_store import SupabaseCounter
@@ -119,7 +127,8 @@ def rules_deps_from_env() -> RulesDeps:
         analyst_for=lambda token: analyst_for(url, anon, service, token, http),
         book=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)),
         stored_runs=lambda: load_stored_runs(url, service, http),
-        proposer=AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
+        proposer=(AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")) if _has_key()
+                  else HeuristicProposer()),
     )
 
 
@@ -136,7 +145,7 @@ def decide_deps_from_env() -> DecideDeps:
     from .supabase_store import SupabaseCounter
 
     return DecideDeps(analyst_for=lambda token: analyst_for(url, anon, service, token, http), store=lambda: SupabaseDecisions(url, service, http),
-                      words=lambda: AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")))
+                      words=lambda: AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")) if _has_key() else None)
 
 
 def letters_deps_from_env() -> LettersDeps:

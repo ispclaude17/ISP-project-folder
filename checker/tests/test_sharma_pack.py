@@ -2,7 +2,7 @@
 
 from checker.intake import Declared, IntakeError, Pack, Person, assemble
 from tests import packs
-from tests.packs import LabelledLineModel
+from checker.intake.demo_reader import LabelledLineModel
 
 
 def sharma_declared() -> Declared:

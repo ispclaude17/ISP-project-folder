@@ -6,7 +6,7 @@
 from checker.intake import Declared, Pack, Person, UploadedFile, assemble
 from checker.intake.cli import render
 from tests import factory, packs
-from tests.packs import LabelledLineModel
+from checker.intake.demo_reader import LabelledLineModel
 
 
 def describe(slot: str, outcome_status: str, detail: str) -> str:

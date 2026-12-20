@@ -23,7 +23,8 @@ import psycopg
 from checker.intake.model import Model
 from checker.intake.ocr import OcrEngine
 from checker.intake.web import Deps
-from checker.verification.lifecycle import Analyst, ProposalRequest, ProposedRule, RuleBook, RuleProposer
+from checker.verification.heuristic_proposer import HeuristicProposer
+from checker.verification.lifecycle import RuleBook, RuleProposer
 from checker.verification.decide_web import DecideDeps
 from checker.verification.letters_web import LettersDeps
 from checker.verification.rules_web import RulesDeps
@@ -41,14 +42,6 @@ ACCOUNTS = {"applicant@demo.test": ("demo-pass-1", None), "analyst@demo.test": (
             "analyst2@demo.test": ("demo-pass-1", "analyst"), "viewer@demo.test": ("demo-pass-1", "viewer")}
 
 
-class HeuristicProposer:
-    """Used when there is no model key: proposes the shorter fragment as an abbreviation of the longer. A person still decides."""
-
-    def propose(self, request: ProposalRequest) -> ProposedRule | None:
-        find, replace = sorted((request.a, request.b), key=len)
-        return ProposedRule("spelling_variant" if " " in find else "abbreviation", find, replace)
-
-
 def agent_deps(url: str) -> tuple[Deps, RulesDeps, DecideDeps, LettersDeps]:
     from checker.intake.supabase_store import SupabaseCounter, SupabaseRegistry, SupabaseStore, verify_user
     from checker.verification import Registry
@@ -58,7 +51,7 @@ def agent_deps(url: str) -> tuple[Deps, RulesDeps, DecideDeps, LettersDeps]:
     http = httpx.Client(timeout=30)
     live = bool(os.environ.get("ANTHROPIC_API_KEY"))
     sys.path.insert(0, str(ROOT))
-    from tests.packs import LabelledLineModel  # the scripted reader for our made-up layout
+    from checker.intake.demo_reader import LabelledLineModel  # the scripted reader for our made-up layout
 
     model: Model
     ocr: OcrEngine | None = None

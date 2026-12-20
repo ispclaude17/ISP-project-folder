@@ -26,7 +26,7 @@ from checker.verification.tiers import Tier
 from checker.verification import InMemoryRegistry, RegistryRecord, VerificationResult
 from checker.verification.model import FlagProposal, FlagRequest, FlagResponse, VerificationModel
 from tests import factory, packs
-from tests.packs import LabelledLineModel
+from checker.intake.demo_reader import LabelledLineModel
 
 PEOPLE = ({"name": "Asha Sharma", "role": "partner"}, {"name": "Ravi Sharma", "role": "partner"})
 

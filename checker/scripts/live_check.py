@@ -12,7 +12,7 @@ from collections import Counter
 from checker.intake import Pack, Reading, UploadedFile
 from checker.intake.anthropic_model import AnthropicModel, ModelError
 from tests import factory, packs
-from tests.packs import LAYOUT, LabelledLineModel
+from checker.intake.demo_reader import LAYOUT, LabelledLineModel
 
 
 def norm(text: str) -> str:
