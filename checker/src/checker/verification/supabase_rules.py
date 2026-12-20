@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 
+from ..intake.keys import key_headers
 from ..intake.service import ServiceError
 from .lifecycle import Analyst, BookState, StoredCheck, StoredRun, Version, as_json
 from .rules import Rule
@@ -27,7 +28,7 @@ def _row(rule: Rule) -> dict[str, Any]:
 class SupabaseRuleRepo:
     def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
         self._url, self._http = url.rstrip("/"), client or httpx.Client(timeout=15)
-        self._headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        self._headers = key_headers(service_key)
         self._base_rules: dict[str, Rule] = {}
         self._base_versions = 0
 
@@ -74,7 +75,7 @@ def analyst_for(url: str, anon_key: str, service_key: str, token: str, client: h
     if who.status_code != 200 or "id" not in who.json():
         raise ServiceError("please sign in again", 401)
     user = who.json()
-    staff = client.get(f"{url}/rest/v1/intake_staff?user_id=eq.{user['id']}&select=role", headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"})
+    staff = client.get(f"{url}/rest/v1/intake_staff?user_id=eq.{user['id']}&select=role", headers=key_headers(service_key))
     staff.raise_for_status()
     rows = staff.json()
     if not rows:
@@ -98,7 +99,7 @@ def _all(client: httpx.Client, url: str, headers: dict[str, str]) -> list[dict[s
 
 
 def load_stored_runs(url: str, service_key: str, client: httpx.Client) -> list[StoredRun]:
-    headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+    headers = key_headers(service_key)
     base = url.rstrip("/") + "/rest/v1"
     runs = _all(client, f"{base}/verification_runs?select=id,case_id,business_type,planted,declared_people,handled_by", headers)
     checks = _all(client, f"{base}/verification_checks?select=id,run_id,check_id,status,values", headers)

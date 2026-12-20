@@ -17,6 +17,7 @@ from ..verification.letters import Letter, StoredLetter
 from ..verification.mail import STALE_SECONDS
 from ..verification.tiers import Tier
 from ..verification import RegistryRecord, SourceUnavailable, VerificationResult
+from .keys import key_headers
 from .service import Case, ServiceError, StoredUpload
 
 
@@ -37,7 +38,7 @@ class SupabaseCounter:
     def take(self, day: str, limit: int) -> bool:
         reply = self._http.post(
             f"{self._url}/rest/v1/rpc/{self._rpc}",
-            headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
+            headers=key_headers(self._key),
             json={"d": day, "lim": limit},
         )
         reply.raise_for_status()
@@ -53,7 +54,7 @@ class SupabaseDecisions:
 
     def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
         self._url, self._http = url.rstrip("/"), client or httpx.Client(timeout=15)
-        self._headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        self._headers = key_headers(service_key)
 
     def _rows(self, table: str, query: str) -> list[dict[str, Any]]:
         reply = self._http.get(f"{self._url}/rest/v1/{table}?{query}", headers=self._headers)
@@ -151,7 +152,7 @@ class SupabaseStore:
         return {"apikey": self._anon, "Authorization": f"Bearer {self._user}"}
 
     def _as_service(self) -> dict[str, str]:
-        return {"apikey": self._service, "Authorization": f"Bearer {self._service}"}
+        return key_headers(self._service)
 
     @property
     def _decisions(self) -> SupabaseDecisions:
@@ -289,7 +290,7 @@ class SupabaseRegistry:
             reply = self._http.get(
                 f"{self._url}/rest/v1/{self._TABLES[source]}",
                 params={"key": f"eq.{key}", "select": "*"},
-                headers={"apikey": self._key, "Authorization": f"Bearer {self._key}"},
+                headers=key_headers(self._key),
             )
         except httpx.HTTPError as err:
             raise SourceUnavailable from err

@@ -27,7 +27,8 @@ class handler(BaseHTTPRequestHandler):
             _deps = _deps or rules_deps_from_env()
             action = (parse_qs(urlparse(self.path).query).get("action") or [""])[0]
             status, payload = run_rules(action, self.headers.get("authorization"), body, _deps)
-        except Exception:  # a missing setting must not leak details to the browser
+        except Exception as err:  # a missing setting must not leak details to the browser: only the kind of failure is logged
+            print(f"FUNCTION_FAILED {type(err).__name__}")
             status, payload = 500, {"error": "The service is not available right now."}
         data = json.dumps(payload).encode()
         self.send_response(status)
