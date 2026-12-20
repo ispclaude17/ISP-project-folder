@@ -4,27 +4,19 @@ All the logic is in checker.verification.decide_web.
 """
 
 import json
-import os
 from http.server import BaseHTTPRequestHandler
 
+from checker.intake.cors import send_cors
 from checker.intake.web import decide_deps_from_env
 from checker.verification.decide_web import run_decide
 
 _deps = None
 
 
-def _cors(h: BaseHTTPRequestHandler) -> None:
-    origin = os.environ.get("INTAKE_ALLOWED_ORIGIN")
-    if origin:
-        h.send_header("access-control-allow-origin", origin)
-        h.send_header("access-control-allow-headers", "authorization, content-type")
-        h.send_header("access-control-allow-methods", "POST, OPTIONS")
-
-
 class handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        _cors(self)
+        send_cors(self)
         self.end_headers()
 
     def do_POST(self) -> None:
@@ -39,6 +31,6 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
-        _cors(self)
+        send_cors(self)
         self.end_headers()
         self.wfile.write(data)

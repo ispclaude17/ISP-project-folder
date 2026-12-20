@@ -1,33 +1,23 @@
 """Vercel function: POST /api/submit. All the logic is in checker.intake.web."""
 
 import json
-import os
 from http.server import BaseHTTPRequestHandler
 
+from checker.intake.cors import send_cors
 from checker.intake.web import deps_from_env, run
 
 _deps = None
 
 
-def _cors(h: BaseHTTPRequestHandler) -> None:
-    # Only needed when the site and the functions are on different origins (VITE_INTAKE_API_URL).
-    origin = os.environ.get("INTAKE_ALLOWED_ORIGIN")
-    if origin:
-        h.send_header("access-control-allow-origin", origin)
-        h.send_header("access-control-allow-headers", "authorization, content-type")
-        h.send_header("access-control-allow-methods", "POST, OPTIONS")
-
-
 class handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        _cors(self)
+        send_cors(self)
         self.end_headers()
 
     def do_POST(self) -> None:
         global _deps
-        length = int(self.headers.get("content-length") or 0)
-        body = self.rfile.read(length)
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
         try:
             _deps = _deps or deps_from_env()
             status, payload = run("submit", self.headers.get("authorization"), body, _deps)
@@ -37,6 +27,6 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
-        _cors(self)
+        send_cors(self)
         self.end_headers()
         self.wfile.write(data)
