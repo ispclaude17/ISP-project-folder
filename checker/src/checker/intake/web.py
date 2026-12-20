@@ -11,6 +11,9 @@ from .ocr import OcrEngine
 from ..verification import Registry
 from ..verification.model import VerificationModel
 from ..verification.rules import RuleSet
+from ..verification.decide_web import DecideDeps
+from ..verification.letters import LetterWords
+from ..verification.letters_web import LettersDeps
 from ..verification.rules_web import RulesDeps
 from .service import ServiceError, Store, handle_status, handle_submit, handle_upload
 
@@ -23,6 +26,7 @@ class Deps:
     ocr: OcrEngine | None
     registry: Registry
     flagger: VerificationModel | None = None
+    letter_words: LetterWords | None = None
     rules: Callable[[], RuleSet] = RuleSet
 
 
@@ -57,7 +61,7 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         if action == "status":
             return 200, handle_status(store, case_id)
         if action == "submit":
-            return 200, handle_submit(store, case_id, deps.registry, model=deps.flagger, rules=deps.rules())
+            return 200, handle_submit(store, case_id, deps.registry, model=deps.flagger, rules=deps.rules(), words=deps.letter_words)
         path = _text(data, "file_path")
         if not path.startswith(f"{case_id}/"):
             raise ServiceError("the file must be in this case's folder")
@@ -75,6 +79,7 @@ def deps_from_env() -> Deps:
 
     from ..verification import DownRegistry
     from ..verification.anthropic_flagger import AnthropicFlagger
+    from ..verification.anthropic_words import AnthropicWords
     from ..verification.lifecycle import RuleBook
     from ..verification.supabase_rules import SupabaseRuleRepo
     from .anthropic_model import AnthropicModel
@@ -95,6 +100,7 @@ def deps_from_env() -> Deps:
         registry=registry,
         rules=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)).current(),
         flagger=AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
+        letter_words=AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")),
     )
 
 
@@ -114,4 +120,37 @@ def rules_deps_from_env() -> RulesDeps:
         book=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)),
         stored_runs=lambda: load_stored_runs(url, service, http),
         proposer=AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")),
+    )
+
+
+def decide_deps_from_env() -> DecideDeps:
+    """Wire the operators' decision API. Staff-only: the role is read from the staff table."""
+    import httpx
+
+    from ..verification.supabase_rules import analyst_for
+    from .supabase_store import SupabaseDecisions
+
+    url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    http = httpx.Client(timeout=30)
+    from ..verification.anthropic_words import AnthropicWords
+    from .supabase_store import SupabaseCounter
+
+    return DecideDeps(analyst_for=lambda token: analyst_for(url, anon, service, token, http), store=lambda: SupabaseDecisions(url, service, http),
+                      words=lambda: AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")))
+
+
+def letters_deps_from_env() -> LettersDeps:
+    """Wire the operators' resend and flush API. Staff-only; the mail backend is the Outbox unless SMTP settings are present."""
+    import httpx
+
+    from ..verification.letters import LetterSettings
+    from ..verification.mail import backend_from_env
+    from ..verification.supabase_rules import analyst_for
+    from .supabase_store import SupabaseDecisions
+
+    url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    http = httpx.Client(timeout=30)
+    return LettersDeps(
+        analyst_for=lambda token: analyst_for(url, anon, service, token, http), store=lambda: SupabaseDecisions(url, service, http),
+        backend=lambda: backend_from_env(os.environ, LetterSettings.from_env(os.environ)),
     )

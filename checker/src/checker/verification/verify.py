@@ -35,6 +35,7 @@ class Settings:
     name_review: float = 0.70
     address_verified: float = 0.90
     address_review: float = 0.60
+    closeness_floor: float = 0.85  # a low-risk difference at or above this is approved by the agent; below it the agent asks for documents
     model_token_budget: int = 20_000  # a request estimated above this (characters / 4) is not sent
 
     @classmethod
@@ -151,12 +152,17 @@ def _not_applicable(record: ApplicationRecord | None) -> dict[str, str]:
     return {r.id.split(":", 1)[1]: r.detail for r in record.requirements if r.status == "not_applicable" and "|" not in r.id}
 
 
-def _conflict_check(conflict: Conflict) -> CheckResult:
+def _conflict_check(conflict: Conflict, business_type: str, settings: Settings, rules: RuleSet) -> CheckResult:
     spec = {"id": f"intake_conflict:{conflict.field}", "group": "Intake conflicts", "tag": "bank"}
-    return _result(spec, f"Documents disagree on {conflict.field.replace('_', ' ')}", spec["id"], "needs_review",
-                   "Two documents give different values. Both are kept for a person to look at.",
-                   values={v.document_type: v.value for v in conflict.values},
-                   citations=tuple(Citation("document", v.document_type) for v in conflict.values))
+    label = f"Documents disagree on {conflict.field.replace('_', ' ')}"
+    values = {v.document_type: v.value for v in conflict.values}
+    cites = tuple(Citation("document", v.document_type) for v in conflict.values)
+    if conflict.field == "business_name":  # an approved rule can explain a harmless spelling difference, and only that
+        cmp = compare(list(values.values()), "name", _bands("name", settings), business_type, rules)
+        if cmp.status == "verified" and cmp.applied:
+            return _result(spec, label, spec["id"], "verified", cmp.why or "", values=values, similarity=cmp.score, citations=cites, applied_rules=cmp.applied)
+    return _result(spec, label, spec["id"], "needs_review", "Two documents give different values. Both are kept for a person to look at.",
+                   values=values, citations=cites)
 
 
 def _flag_request(checks: tuple[CheckResult, ...]) -> FlagRequest:
@@ -348,6 +354,6 @@ def verify(declared: Declared, readings: tuple[Reading, ...], *, as_of: date, re
                                    values={"declared": declared.business_name, **{_slot(r): v for r, _, v in found}},
                                    similarity=cmp.score, citations=tuple(_cite(r, k) for r, k, _ in found), applied_rules=cmp.applied))
     if record:
-        out.extend(_conflict_check(c) for c in record.conflicts)
+        out.extend(_conflict_check(c, declared.business_type, settings, rules) for c in record.conflicts)
     checks, step = _model_step(tuple(out), model, settings)
     return VerificationResult(as_of, checks, flags=record.flags if record else (), model_step=step, rule_set_version=rules.version)

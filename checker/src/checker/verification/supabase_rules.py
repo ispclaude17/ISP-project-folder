@@ -14,7 +14,7 @@ def _rule(row: dict[str, Any]) -> Rule:
     return Rule(
         row["id"], row["type"], row.get("find_text", row.get("find", "")), row.get("replace_text", row.get("replace", "")), row["field_kind"],
         row["business_type"], row["approver"], row["status"], row.get("reason", ""), int(row.get("cases", 0)),
-        frozenset(row.get("source_analysts", [])), tuple(row.get("approver_ids", [])),
+        frozenset(row.get("source_analysts", [])), tuple(row.get("approver_ids", [])), tuple(row.get("approver_names", [])),
     )
 
 
@@ -28,6 +28,8 @@ class SupabaseRuleRepo:
     def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
         self._url, self._http = url.rstrip("/"), client or httpx.Client(timeout=15)
         self._headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        self._base_rules: dict[str, Rule] = {}
+        self._base_versions = 0
 
     def load(self) -> BookState:
         def get(table: str, order: str) -> list[dict[str, Any]]:
@@ -41,23 +43,28 @@ class SupabaseRuleRepo:
             Version(int(v["number"]), v["action"], v["rule_id"], v["who"], datetime.fromisoformat(v["at"]), v["why"], tuple(_rule(r) for r in v["rules"]))
             for v in get("verification_rule_versions", "number")
         ]
+        self._base_rules, self._base_versions = dict(rules), len(versions)  # what this request started from
         return BookState(rules, versions)
 
     def save(self, state: BookState) -> None:
-        if state.rules:
-            reply = self._http.post(
-                f"{self._url}/rest/v1/verification_rules?on_conflict=id",
-                headers={**self._headers, "Prefer": "resolution=merge-duplicates"}, json=[_row(r) for r in state.rules.values()],
-            )
-            reply.raise_for_status()
-        if state.versions:
-            reply = self._http.post(
-                f"{self._url}/rest/v1/verification_rule_versions?on_conflict=number",
-                headers={**self._headers, "Prefer": "resolution=ignore-duplicates"},
-                json=[{"number": v.number, "action": v.action, "rule_id": v.rule_id, "who": v.who, "at": v.at.isoformat(), "why": v.why,
-                       "rules": [_row(r) for r in v.rules]} for v in state.versions],
-            )
-            reply.raise_for_status()
+        """Write only what this request changed. A new rule or version is a plain insert, so a clash with a concurrent
+        request fails loudly (409) instead of replacing the other analyst's row."""
+        new = [r for i, r in state.rules.items() if i not in self._base_rules]
+        changed = [r for i, r in state.rules.items() if i in self._base_rules and self._base_rules[i] != r]
+        if new:
+            self._post("verification_rules", [_row(r) for r in new], {})
+        if changed:
+            self._post("verification_rules?on_conflict=id", [_row(r) for r in changed], {"Prefer": "resolution=merge-duplicates"})
+        added = [v for v in state.versions if v.number > self._base_versions]
+        if added:
+            self._post("verification_rule_versions", [
+                {"number": v.number, "action": v.action, "rule_id": v.rule_id, "who": v.who, "at": v.at.isoformat(), "why": v.why,
+                 "rules": [_row(r) for r in v.rules]} for v in added], {})
+        self._base_rules, self._base_versions = dict(state.rules), len(state.versions)
+
+    def _post(self, path: str, rows: list[dict[str, Any]], prefer: dict[str, str]) -> None:
+        reply = self._http.post(f"{self._url}/rest/v1/{path}", headers={**self._headers, **prefer}, json=rows)
+        reply.raise_for_status()
 
 
 def analyst_for(url: str, anon_key: str, service_key: str, token: str, client: httpx.Client) -> Analyst:
@@ -75,18 +82,31 @@ def analyst_for(url: str, anon_key: str, service_key: str, token: str, client: h
     return Analyst(str(user["id"]), str(user.get("email", "staff")).split("@")[0], str(rows[0]["role"]))
 
 
+PAGE = 1000  # Supabase returns at most this many rows a request
+
+
+def _all(client: httpx.Client, url: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+    """Every row, page by page, so a replay never silently covers only the first 1,000."""
+    rows: list[dict[str, Any]] = []
+    while True:
+        reply = client.get(f"{url}&order=id&limit={PAGE}&offset={len(rows)}", headers=headers)
+        reply.raise_for_status()
+        page: list[dict[str, Any]] = reply.json()
+        rows += page
+        if len(page) < PAGE:
+            return rows
+
+
 def load_stored_runs(url: str, service_key: str, client: httpx.Client) -> list[StoredRun]:
     headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
     base = url.rstrip("/") + "/rest/v1"
-    runs = client.get(f"{base}/verification_runs?select=id,case_id,business_type,planted,declared_people,handled_by", headers=headers)
-    checks = client.get(f"{base}/verification_checks?select=run_id,check_id,status,values", headers=headers)
-    runs.raise_for_status()
-    checks.raise_for_status()
+    runs = _all(client, f"{base}/verification_runs?select=id,case_id,business_type,planted,declared_people,handled_by", headers)
+    checks = _all(client, f"{base}/verification_checks?select=id,run_id,check_id,status,values", headers)
     by_run: dict[str, list[StoredCheck]] = {}
-    for c in checks.json():
+    for c in checks:
         by_run.setdefault(c["run_id"], []).append(StoredCheck(c["check_id"], c["status"], c["values"] or {}))
     return [
         StoredRun(r["id"], r["case_id"], r["business_type"], bool(r["planted"]), tuple(r["declared_people"] or ()), frozenset(r["handled_by"] or ()),
                   tuple(by_run.get(r["id"], [])))
-        for r in runs.json()
+        for r in runs
     ]

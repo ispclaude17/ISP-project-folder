@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import os
+import re
 from collections.abc import Callable
 from datetime import date
 from dataclasses import dataclass
@@ -14,7 +15,11 @@ from .explain import describe_flag
 from .model import Model
 from .models import ApplicationRecord, Declared, NotApplicable, Person, Reading
 from ..verification import Registry, Settings, VerificationResult, verify
+from ..verification.decisions import DecisionStore, auto_decide
+from ..verification.letters import LetterSettings, LetterStore, LetterWords, issue_letter
+from ..verification.mail import backend_from_env
 from ..verification.model import VerificationModel
+from ..verification.tiers import Tier, tier_of
 from ..verification.rules import RuleSet
 from .ocr import OcrEngine
 from .pack import Pack
@@ -33,6 +38,13 @@ class ServiceError(Exception):
         self.http_status = http_status
 
 
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def valid_email(value: str) -> bool:
+    return bool(_EMAIL.fullmatch(value.strip()))
+
+
 class RateLimited(ServiceError):
     def __init__(self) -> None:
         super().__init__("Too many uploads for this case in the last hour. Please try again later.", 429)
@@ -46,6 +58,7 @@ class Case:
     people: tuple[dict[str, str], ...]
     not_applicable: tuple[dict[str, str], ...]
     run: int
+    contact_email: str = ""  # compulsory for every application; never logged
 
 
 @dataclass(frozen=True)
@@ -58,7 +71,7 @@ class StoredUpload:
     reading: dict[str, Any] | None
 
 
-class Store(Protocol):
+class Store(DecisionStore, LetterStore, Protocol):
     def get_case(self, case_id: str) -> Case | None: ...
     def download(self, path: str) -> bytes: ...
     def uploads_in_last_hour(self, case_id: str) -> int: ...
@@ -66,7 +79,7 @@ class Store(Protocol):
     def save_upload(self, case_id: str, upload: StoredUpload) -> None: ...
     def handed_over(self, case_id: str, run: int) -> bool: ...
     def save_record(self, case_id: str, run: int, record: dict[str, Any]) -> None: ...
-    def save_verification(self, case: Case, result: VerificationResult) -> int:
+    def save_verification(self, case: Case, result: VerificationResult, tier: Tier) -> int:
         """Store a result as the next attempt for this case and run, and return that attempt number."""
         ...
 
@@ -188,26 +201,37 @@ def handle_status(store: Store, case_id: str) -> dict[str, Any]:
     case = _case(store, case_id)
     current, _ = _current(store.list_uploads(case.id))
     _, summary = _summary(case, current)
-    return {"status": "handed_over" if store.handed_over(case.id, case.run) else "open", "run": case.run, **summary}
+    out: dict[str, Any] = {"status": "handed_over" if store.handed_over(case.id, case.run) else "open", "run": case.run, **summary}
+    log = store.decisions(case.id)
+    if log:  # the applicant sees any decision at once, the agent's or an operator's
+        d = log[-1]
+        out["decision"] = {"decision": d.decision.decision, "reason": d.decision.reason, "by": d.decision.by, "auto": d.decision.auto,
+                           "run": d.decision.run, "at": d.at}
+    return out
 
 
 def _verify_and_store(
     store: Store, case: Case, current: tuple[Reading, ...], record: ApplicationRecord, registry: Registry,
     today: Callable[[], date], model: VerificationModel | None, rules: RuleSet,
-) -> int:
-    result = verify(
-        _declared(case), current, as_of=today(), registry=registry, settings=Settings.from_env(os.environ), record=record, model=model, rules=rules
-    )
-    return store.save_verification(case, result)
+) -> tuple[int, VerificationResult, Tier]:
+    settings = Settings.from_env(os.environ)
+    result = verify(_declared(case), current, as_of=today(), registry=registry, settings=settings, record=record, model=model, rules=rules)
+    tier = tier_of(result)
+    return store.save_verification(case, result, tier), result, tier
 
 
 def handle_submit(
     store: Store, case_id: str, registry: Registry, today: Callable[[], date] = date.today, model: VerificationModel | None = None,
-    rules: RuleSet = RuleSet(),
+    rules: RuleSet = RuleSet(), words: LetterWords | None = None,
 ) -> dict[str, Any]:
     case = _case(store, case_id)
     if store.handed_over(case.id, case.run):
         return {"status": "already_handed_over", "run": case.run}
+    if not valid_email(case.contact_email):
+        raise ServiceError("an email address is required for every application", 400)
+    log = store.decisions(case.id)
+    if log and log[-1].decision.decision in ("approve", "reject"):
+        raise ServiceError("this application has already been decided", 409)
     current, _ = _current(store.list_uploads(case.id))
     record, summary = _summary(case, current)
     if not record.complete:
@@ -216,9 +240,21 @@ def handle_submit(
     # Verification starts on its own once the record is handed over (ADR 0008). It never undoes the hand-over:
     # if it fails, the record stays handed over and only a code is logged (no values).
     try:
-        _verify_and_store(store, case, current, record, registry, today, model, rules)
+        _, result, tier = _verify_and_store(store, case, current, record, registry, today, model, rules)
     except Exception as err:
         logger.error("VERIFICATION_FAILED %s", type(err).__name__)
+        return {"status": "handed_over", "run": case.run}
+    try:  # the agent decides verified and low-risk Runs (ADR 0009); a failure here leaves the Run waiting for an operator
+        decision = auto_decide(store, case.id, case.run, result, tier, Settings.from_env(os.environ))
+    except Exception as err:
+        logger.error("DECISION_FAILED %s", type(err).__name__)
+        return {"status": "handed_over", "run": case.run}
+    if decision is not None:  # the applicant is told (ADR 0010); a failure here never undoes the Decision
+        try:
+            letter_settings = LetterSettings.from_env(os.environ)
+            issue_letter(store, case.id, decision, letter_settings, backend_from_env(os.environ, letter_settings), words)
+        except Exception as err:
+            logger.error("LETTER_FAILED %s", type(err).__name__)
     return {"status": "handed_over", "run": case.run}
 
 
@@ -232,5 +268,5 @@ def handle_recheck(
         raise ServiceError("this run has not been handed over yet", 409)
     current, _ = _current(store.list_uploads(case.id))
     record, _ = _summary(case, current)
-    attempt = _verify_and_store(store, case, current, record, registry, today, model, rules)
+    attempt, _, _ = _verify_and_store(store, case, current, record, registry, today, model, rules)
     return {"status": "rechecked", "run": case.run, "attempt": attempt}

@@ -5,9 +5,10 @@ from datetime import date
 
 import pytest
 
-from checker.intake.models import Reading
+from checker.intake.models import ApplicationRecord, Conflict, ConflictValue, Reading
 from checker.verification import InMemoryRegistry, RegistryRecord, VerificationResult, verify
 from checker.verification.rules import Rule, RuleSet
+from checker.verification.tiers import tier_of
 
 from tests.verification_helpers import ADDRESS, SHARMA, clean_readings, clean_registry, replaced
 
@@ -118,3 +119,27 @@ def test_even_a_rule_that_would_make_two_different_names_equal_cannot_rescue_a_m
     result = run(other, RuleSet(1, (harmful,)))
 
     assert check(result, "business_name_agrees").status == "mismatch" and check(result, "gstin_registry").status == "mismatch"
+
+
+def _name_conflict() -> ApplicationRecord:
+    return ApplicationRecord((), True, (), (Conflict("business_name", (
+        ConflictValue("gst", "SHARMA TRDRS"), ConflictValue("application_form", "Sharma Traders"))),))
+
+
+def test_an_intake_name_conflict_that_an_approved_rule_explains_is_verified_under_that_rule() -> None:
+    without = verify(SHARMA, tuple(trdrs()), as_of=AS_OF, registry=clean_registry(), record=_name_conflict())
+    with_rule = verify(SHARMA, tuple(trdrs()), as_of=AS_OF, registry=clean_registry(), record=_name_conflict(), rules=RuleSet(1, (ABBREV,)))
+
+    assert check(without, "intake_conflict:business_name").status == "needs_review"
+    c = check(with_rule, "intake_conflict:business_name")
+    assert c.status == "verified" and "Verified under R-1" in c.why and c.applied_rules[0].approver == "Priya (analyst)"
+    assert tier_of(with_rule).name == "verified" and tier_of(without).name == "medium"
+
+
+def test_a_name_conflict_no_rule_explains_stays_for_review_even_when_the_names_are_close() -> None:
+    other = Rule("R-2", "abbreviation", "hardware", "traders", "name", None, "A")
+    record = ApplicationRecord((), True, (), (Conflict("business_name", (ConflictValue("gst", "SHARMA TRADERS CO"), ConflictValue("application_form", "Sharma Traders"))),))
+
+    result = verify(SHARMA, tuple(clean_readings()), as_of=AS_OF, registry=clean_registry(), record=record, rules=RuleSet(1, (other,)))
+
+    assert check(result, "intake_conflict:business_name").status == "needs_review"

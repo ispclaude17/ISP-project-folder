@@ -28,6 +28,7 @@ class Rule:
     cases: int = 0  # different cases that showed the difference (suggestions only)
     source_analysts: frozenset[str] = frozenset()  # analysts whose cases produced the suggestion: they may never approve it
     approver_ids: tuple[str, ...] = ()  # who has approved so far
+    approver_names: tuple[str, ...] = ()  # their display names, in order; `approver` is these joined for display
 
     @property
     def text(self) -> str:

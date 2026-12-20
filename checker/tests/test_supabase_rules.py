@@ -25,6 +25,9 @@ def db(tmp_path_factory: pytest.TempPathFactory) -> Iterator[psycopg.Connection]
     conn.execute((ROOT / "supabase" / "02-verification-schema.sql").read_text())
     conn.execute((ROOT / "supabase" / "03-seed-registry.sql").read_text())
     conn.execute((ROOT / "supabase" / "04-rules-schema.sql").read_text())
+    conn.execute((ROOT / "supabase" / "05-decisions-schema.sql").read_text())
+    conn.execute((ROOT / "supabase" / "06-contact-email.sql").read_text())
+    conn.execute((ROOT / "supabase" / "07-letters.sql").read_text())
     conn.execute("insert into intake_staff (user_id) values (%s)", (STAFF,))
     conn.execute("insert into intake_staff (user_id, role) values (%s, 'viewer')", (VIEWER,))
     yield conn
@@ -44,7 +47,7 @@ def as_user(db: psycopg.Connection, user: str | None, role: str = "authenticated
 def new_case(db: psycopg.Connection, user: str, name: str = "Sharma Traders") -> str:
     cur = as_user(db, user)
     cur.execute(
-        "insert into intake_cases (business_type, business_name) values ('partnership', %s) returning id", (name,)
+        "insert into intake_cases (business_type, business_name, contact_email) values ('partnership', %s, 'applicant@example.test') returning id", (name,)
     )
     row = cur.fetchone()
     assert row is not None
@@ -329,3 +332,162 @@ def test_analysts_are_marked_by_a_role_on_the_staff_table(db: psycopg.Connection
     assert as_user(db, ALICE).execute("select is_intake_analyst()").fetchone() == (False,)
     with pytest.raises(psycopg.errors.CheckViolation):
         as_user(db, None, "service_role").execute("insert into intake_staff (user_id, role) values (%s, 'boss')", (str(uuid.uuid4()),))
+
+
+def test_decisions_are_visible_to_staff_and_to_the_cases_owner_only_and_only_the_service_writes(db: psycopg.Connection) -> None:
+    mine, other = new_case(db, ALICE), new_case(db, BOB)
+    svc = as_user(db, None, "service_role")
+    for case in (mine, other):
+        svc.execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'approve', 'Agent', true, 'verified', 'ok')", (case,))
+
+    assert as_user(db, ALICE).execute("select count(*) from verification_decisions").fetchone() == (1,)
+    assert as_user(db, ALICE).execute("select case_id::text from verification_decisions").fetchone() == (mine,)
+    assert as_user(db, BOB).execute("select count(*) from verification_decisions").fetchone() == (1,)
+    assert as_user(db, STAFF).execute("select count(*) from verification_decisions where case_id in (%s, %s)", (mine, other)).fetchone() == (2,)
+    assert as_user(db, None).execute("select count(*) from verification_decisions").fetchone() == (0,)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, ALICE).execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'approve', 'Me', false, 'low', 'x')", (mine,))
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, STAFF).execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'approve', 'Me', false, 'low', 'x')", (mine,))
+
+
+def test_a_decision_is_never_changed_or_deleted_needs_a_reason_and_a_listed_decision(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    svc().execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'more', 'Priya', false, 'high', 'send licence')", (case,))
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update verification_decisions set decision = 'approve' where case_id = %s", (case,))
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("delete from verification_decisions where case_id = %s", (case,))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        svc().execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'approve', 'x', false, 'low', ' ')", (case,))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        svc().execute("insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, 'maybe', 'x', false, 'low', 'r')", (case,))
+
+
+def test_a_run_stores_its_tier_from_the_closed_list(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        as_user(db, None, "service_role").execute("insert into verification_runs (case_id, run, attempt, as_of, business_name, business_type, tier) values (%s, 9, 1, now(), 'x', 'llp', 'severe')", (case,))
+
+
+def test_an_application_cannot_be_created_without_a_valid_contact_email(db: psycopg.Connection) -> None:
+    for email in (None, "", "not-an-email", "a@b", "two words@x.test"):
+        cur = as_user(db, ALICE)
+        with pytest.raises((psycopg.errors.CheckViolation, psycopg.errors.NotNullViolation)):
+            cur.execute("insert into intake_cases (business_type, business_name, contact_email) values ('llp', 'X LLP', %s)", (email,))
+    ok = as_user(db, ALICE).execute("insert into intake_cases (business_type, business_name, contact_email) values ('llp', 'Y LLP', 'owner@example.test') returning contact_email").fetchone()
+    assert ok == ("owner@example.test",)
+    with pytest.raises(psycopg.errors.NotNullViolation):
+        as_user(db, ALICE).execute("insert into intake_cases (business_type, business_name) values ('llp', 'Z LLP')")
+
+
+def _decision(db: psycopg.Connection, case: str, decision: str = "approve") -> str:
+    row = as_user(db, None, "service_role").execute(
+        "insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, %s, 'Agent', true, 'verified', 'ok') returning id::text",
+        (case, decision)).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def _letter(db: psycopg.Connection, case: str, decision_id: str, to: str = "a@x.test") -> str:
+    row = as_user(db, None, "service_role").execute(
+        "insert into letters (case_id, decision_id, run, outcome, to_email, subject, body_text, body_html) values (%s, %s, 1, 'approve', %s, 's', 't', 'h') returning id::text",
+        (case, decision_id, to)).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def test_letters_are_read_by_staff_and_the_cases_owner_only_and_only_the_service_writes(db: psycopg.Connection) -> None:
+    mine, other = new_case(db, ALICE), new_case(db, BOB)
+    _letter(db, mine, _decision(db, mine))
+    _letter(db, other, _decision(db, other))
+
+    assert as_user(db, ALICE).execute("select case_id::text from letters").fetchall() == [(mine,)]
+    assert as_user(db, BOB).execute("select count(*) from letters").fetchone() == (1,)
+    assert as_user(db, STAFF).execute("select count(*) from letters where case_id in (%s, %s)", (mine, other)).fetchone() == (2,)
+    assert as_user(db, None).execute("select count(*) from letters").fetchone() == (0,)
+    fresh = _decision(db, mine)  # created first: making it switches the connection to the service role
+    for who in (ALICE, STAFF):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            as_user(db, who).execute("insert into letters (case_id, decision_id, run, outcome, to_email, subject, body_text, body_html) values (%s, %s, 1, 'approve', 'a@x.test', 's', 't', 'h')", (mine, fresh))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            as_user(db, who).execute("update letters set status = 'sent'")
+
+
+def test_one_letter_per_decision_and_a_letters_wording_is_fixed_once_written(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    decision = _decision(db, case)
+    letter = _letter(db, case, decision)
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        _letter(db, case, decision)
+    for column, value in (("subject", "'changed'"), ("body_text", "'changed'"), ("to_email", "'b@x.test'"), ("body_html", "'x'")):
+        with pytest.raises(psycopg.errors.RaiseException):
+            svc().execute(f"update letters set {column} = {value} where id = %s", (letter,))
+    svc().execute("update letters set status = 'recorded' where id = %s", (letter,))  # only the sending state may change
+    assert svc().execute("select status from letters where id = %s", (letter,)).fetchone() == ("recorded",)
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("delete from letters where id = %s", (letter,))
+
+
+def test_a_letter_needs_an_address_and_a_listed_outcome_and_status(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    for to, outcome, status in (("", "approve", "waiting"), ("a@x.test", "maybe", "waiting"), ("a@x.test", "approve", "delivered")):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            as_user(db, None, "service_role").execute(
+                "insert into letters (case_id, decision_id, run, outcome, to_email, subject, body_text, body_html, status) values (%s, %s, 1, %s, %s, 's', 't', 'h', %s)",
+                (case, _decision(db, case), outcome, to, status))
+
+
+def test_a_letter_can_be_claimed_once_by_comparing_its_claim_count_and_the_sending_fields_may_change(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    letter = _letter(db, case, _decision(db, case))
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    first = svc().execute("update letters set status = 'sending', claims = claims + 1 where id = %s and claims = 0 returning claims", (letter,)).fetchall()
+    second = svc().execute("update letters set status = 'sending', claims = claims + 1 where id = %s and claims = 0 returning claims", (letter,)).fetchall()
+    svc().execute("update letters set status = 'failed', attempts = 4, last_error = 'SMTPException', status_at = clock_timestamp() where id = %s", (letter,))
+
+    assert first == [(1,)] and second == []
+    assert svc().execute("select status, attempts, last_error from letters where id = %s", (letter,)).fetchone() == ("failed", 4, "SMTPException")
+
+
+def test_who_worded_a_letter_is_fixed_once_written_and_only_model_or_template_is_allowed(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+    letter = _letter(db, case, _decision(db, case))
+
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    assert svc().execute("select wording, wording_note from letters where id = %s", (letter,)).fetchone() == ("template", None)
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update letters set wording = 'model' where id = %s", (letter,))
+    with pytest.raises(psycopg.errors.RaiseException):
+        svc().execute("update letters set wording_note = 'MODEL_ERROR' where id = %s", (letter,))
+    other = _decision(db, case)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        svc().execute("insert into letters (case_id, decision_id, run, outcome, to_email, subject, body_text, body_html, wording) values (%s, %s, 1, 'approve', 'a@x.test', 's', 't', 'h', 'robot')", (case, other))
+
+
+def test_the_letter_models_daily_cap_is_its_own_counter_and_only_the_service_may_use_it(db: psycopg.Connection) -> None:
+    def svc() -> psycopg.Cursor[tuple[object, ...]]:
+        return as_user(db, None, "service_role")
+
+    results = [svc().execute("select letter_take_call('2031-02-01', 2)").fetchone() for _ in range(3)]
+
+    assert results == [(True,), (True,), (False,)]
+    assert svc().execute("select letter_take_call('2031-02-02', 0)").fetchone() == (False,)
+    assert svc().execute("select verification_take_call('2031-02-01', 2)").fetchone() == (True,)  # another agent's cap is untouched
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, ALICE).execute("select letter_take_call('2031-02-01', 99)")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        as_user(db, STAFF).execute("select * from letter_model_calls")

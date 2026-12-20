@@ -2,7 +2,7 @@
 
 import json
 from datetime import date
-from dataclasses import dataclass, field
+from dataclasses import replace, dataclass, field
 from typing import Any
 
 import pytest
@@ -19,6 +19,10 @@ from checker.intake.service import (
     handle_submit,
     handle_upload,
 )
+from checker.verification.decisions import Decision, StoredDecision
+from checker.verification.letters import Letter, StoredLetter, Wording
+from checker.verification.rules import RuleSet
+from checker.verification.tiers import Tier
 from checker.verification import InMemoryRegistry, RegistryRecord, VerificationResult
 from checker.verification.model import FlagProposal, FlagRequest, FlagResponse, VerificationModel
 from tests import factory, packs
@@ -29,13 +33,19 @@ PEOPLE = ({"name": "Asha Sharma", "role": "partner"}, {"name": "Ravi Sharma", "r
 
 @dataclass
 class FakeStore:
-    case: Case = field(default_factory=lambda: Case("case-1", "partnership", "Sharma Traders", PEOPLE, (), 1))
+    case: Case = field(default_factory=lambda: Case("case-1", "partnership", "Sharma Traders", PEOPLE, (), 1, "asha@sharmatraders.example"))
     files: dict[str, bytes] = field(default_factory=dict)
     uploads: list[StoredUpload] = field(default_factory=list)
     records: list[tuple[int, dict[str, object], bool]] = field(default_factory=list)
     verifications: list[tuple[int, date, VerificationResult]] = field(default_factory=list)
     attempts: list[int] = field(default_factory=list)
+    tiers: list[str] = field(default_factory=list)
+    log: list[StoredDecision] = field(default_factory=list)
     recent: int = 0
+    fail_decisions: bool = False
+    fail_letters: bool = False
+    letters: list[tuple[str, StoredLetter, Letter]] = field(default_factory=list)
+    marked: list[tuple[str, str]] = field(default_factory=list)
 
     def get_case(self, case_id: str) -> Case | None:
         return self.case if case_id == self.case.id else None
@@ -58,10 +68,47 @@ class FakeStore:
     def save_record(self, case_id: str, run: int, record: dict[str, object]) -> None:
         self.records.append((run, record, True))
 
-    def save_verification(self, case: Case, result: VerificationResult) -> int:
+    def save_verification(self, case: Case, result: VerificationResult, tier: Tier) -> int:
+        self.tiers.append(tier.name)
         self.attempts.append(1 + sum(1 for run, _, _ in self.verifications if run == case.run))
         self.verifications.append((case.run, result.as_of, result))
         return self.attempts[-1]
+
+    def tier_of_run(self, case_id: str, run: int) -> str | None:
+        return self.tiers[-1] if self.tiers else None
+
+    def decisions(self, case_id: str) -> list[StoredDecision]:
+        return list(self.log)
+
+    def current_run(self, case_id: str) -> int:
+        return self.case.run
+
+    def save_decision(self, case_id: str, d: Decision) -> str:
+        if self.fail_decisions:
+            raise RuntimeError("boom")
+        self.log.append(StoredDecision(replace(d, id=f"dec-{len(self.log) + 1}"), "2026-12-20T10:00:00Z"))
+        return f"dec-{len(self.log)}"
+
+    def case_contact(self, case_id: str) -> tuple[str, str]:
+        return (self.case.business_name, self.case.contact_email)
+
+    def previous_letter(self, case_id: str) -> StoredLetter | None:
+        return self.letters[-1][1] if self.letters else None
+
+    def save_letter(self, case_id: str, letter: Letter) -> StoredLetter | None:
+        if self.fail_letters:
+            raise RuntimeError("boom")
+        if any(s.decision_id == letter.decision_id for _, s, _ in self.letters):
+            return None
+        stored = StoredLetter(f"l{len(self.letters) + 1}", letter.decision_id, letter.run, "2026-12-20T10:00:00+00:00", letter.outcome)
+        self.letters.append((case_id, stored, letter))
+        return stored
+
+    def mark_letter(self, letter_id: str, status: str, attempts: int = 0, error: str | None = None) -> None:
+        self.marked.append((letter_id, status))
+
+    def start_new_run(self, case_id: str, from_run: int) -> None:
+        self.case = replace(self.case, run=from_run + 1)
 
     def put(self, slot: str, file: UploadedFile) -> str:
         path = f"case-1/{slot}/{file.name}"
@@ -304,3 +351,155 @@ def test_the_rule_set_in_force_is_used_and_its_version_is_stored_with_the_result
     handle_submit(store, "case-1", sharma_registry(), lambda: TODAY, None, RuleSet(7, ()))
 
     assert store.verifications[0][2].rule_set_version == 7
+
+
+def full_pack(store: FakeStore) -> None:
+    for slot, file in packs.sharma_pack().items():
+        upload(store, slot, file)
+
+
+def test_handing_over_a_verified_pack_records_its_tier_and_the_agent_approves_it() -> None:
+    store = FakeStore()
+    full_pack(store)
+
+    submit(store)
+
+    assert store.tiers == ["verified"]
+    (stored,) = store.log
+    assert (stored.decision.decision, stored.decision.by, stored.decision.auto, stored.decision.run) == ("approve", "Agent", True, 1)
+
+
+def test_a_medium_risk_pack_waits_for_an_operator_and_the_hand_over_stands() -> None:
+    store = FakeStore()
+    full_pack(store)
+    no_gst_record = InMemoryRegistry([r for r in sharma_registry()._records.values() if r.source != "gstin"])
+
+    out = submit(store, no_gst_record)
+
+    assert out["status"] == "handed_over" and store.tiers[-1] == "high" and store.log == []  # a record not found is high risk
+
+
+def test_a_failure_while_deciding_never_undoes_the_hand_over(caplog: pytest.LogCaptureFixture) -> None:
+    store = FakeStore(fail_decisions=True)
+    full_pack(store)
+
+    out = submit(store)
+
+    assert out["status"] == "handed_over" and store.handed_over("case-1", 1) and store.log == []
+    assert "DECISION_FAILED RuntimeError" in caplog.text and "Sharma" not in caplog.text
+
+
+def test_the_applicant_status_shows_the_latest_decision() -> None:
+    store = FakeStore()
+    full_pack(store)
+    submit(store)
+
+    out = handle_status(store, "case-1")
+
+    assert out["decision"] == {"decision": "approve", "reason": "Every check was verified.", "by": "Agent", "auto": True, "run": 1, "at": "2026-12-20T10:00:00Z"}
+
+
+def test_a_request_for_documents_opens_a_new_run_the_applicant_can_hand_over_again() -> None:
+    store = FakeStore()
+    full_pack(store)
+    store.log.append(StoredDecision(Decision("more", "Priya", False, "medium", "Please send a current licence.", 1), "t"))
+    store.case = replace(store.case, run=2)
+
+    assert handle_status(store, "case-1")["status"] == "open" and handle_status(store, "case-1")["run"] == 2
+    assert handle_status(store, "case-1")["decision"]["reason"] == "Please send a current licence."
+
+
+def test_an_application_that_was_approved_or_rejected_cannot_be_handed_over_again() -> None:
+    store = FakeStore()
+    full_pack(store)
+    store.log.append(StoredDecision(Decision("reject", "Priya", False, "high", "Not eligible.", 1), "t"))
+    store.case = replace(store.case, run=2)
+
+    with pytest.raises(ServiceError) as caught:
+        submit(store)
+    assert caught.value.http_status == 409
+
+
+@pytest.mark.parametrize("email", ["", "no-at-sign", "a@b", "two words@x.test"])
+def test_an_application_without_a_valid_contact_email_cannot_be_handed_over(email: str) -> None:
+    store = FakeStore()
+    full_pack(store)
+    store.case = replace(store.case, contact_email=email)
+
+    with pytest.raises(ServiceError, match="email") as caught:
+        submit(store)
+
+    assert caught.value.http_status == 400 and not store.handed_over("case-1", 1) and store.verifications == []
+
+
+def test_the_contact_email_is_never_written_to_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    store = FakeStore(fail_decisions=True)
+    full_pack(store)
+
+    submit(store)
+
+    assert "sharmatraders.example" not in caplog.text
+
+
+def test_the_agents_own_decision_creates_one_letter_to_the_contact_email_recorded_in_the_outbox() -> None:
+    store = FakeStore()
+    full_pack(store)
+
+    submit(store)
+
+    ((case_id, stored, letter),) = store.letters
+    assert case_id == "case-1" and letter.to_email == "asha@sharmatraders.example" and letter.outcome == "approve"
+    assert letter.decision_id == store.log[0].decision.id and letter.subject == "Your application for Sharma Traders was approved"
+    assert store.marked == [(stored.id, "recorded")]
+
+
+def test_a_case_that_waits_for_an_operator_gets_no_letter_yet() -> None:
+    store = FakeStore()
+    full_pack(store)
+    no_gst = InMemoryRegistry([r for r in sharma_registry()._records.values() if r.source != "gstin"])
+
+    submit(store, no_gst)
+
+    assert store.log == [] and store.letters == []
+
+
+def test_a_failure_writing_the_letter_never_undoes_the_decision_or_the_hand_over(caplog: pytest.LogCaptureFixture) -> None:
+    store = FakeStore(fail_letters=True)
+    full_pack(store)
+
+    out = submit(store)
+
+    assert out["status"] == "handed_over" and store.handed_over("case-1", 1) and len(store.log) == 1 and store.letters == []
+    assert "LETTER_FAILED RuntimeError" in caplog.text and "sharmatraders.example" not in caplog.text
+
+
+class FakeWords:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.asked: list[str] = []
+
+    def word(self, outcome: str) -> Wording:
+        self.asked.append(outcome)
+        if self.error:
+            raise self.error
+        return Wording("Wonderful news: we are glad to tell you that your application has gone through.", "We look forward to working with you.")
+
+
+def test_the_agents_letter_is_worded_by_the_model_when_there_is_one_and_the_facts_stay_in_place() -> None:
+    store, words = FakeStore(), FakeWords()
+    full_pack(store)
+
+    handle_submit(store, "case-1", sharma_registry(), lambda: TODAY, None, RuleSet(), words)
+
+    letter = store.letters[0][2]
+    assert words.asked == ["approve"] and letter.wording == "model" and "Wonderful news" in letter.body_text and "Sharma Traders" in letter.body_text
+
+
+def test_a_failing_model_never_stops_the_letter_or_the_decision() -> None:
+    store = FakeStore()
+    full_pack(store)
+
+    out = handle_submit(store, "case-1", sharma_registry(), lambda: TODAY, None, RuleSet(), FakeWords(RuntimeError("boom")))
+
+    letter = store.letters[0][2]
+    assert out["status"] == "handed_over" and len(store.log) == 1 and letter.wording == "template" and letter.wording_note == "MODEL_ERROR"

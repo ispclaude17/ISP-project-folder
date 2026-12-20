@@ -1,0 +1,231 @@
+"""Letters (ADR 0010): the email an applicant gets about a Decision.
+
+Code builds a Letter from the Decision only. The fixed parts are screened for internal detail; the business name and the
+reason are inserted word for word. A Letter is written to the Outbox before any delivery is tried, once per Decision.
+"""
+
+import html
+import logging
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Protocol
+
+from ..intake.model import DailyCapReached
+from .decisions import Decision
+from .model import ModelRefused
+
+logger = logging.getLogger(__name__)
+
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+class LetterRejected(Exception):
+    """The fixed wording of a Letter contained something internal. Nothing is sent."""
+
+
+@dataclass(frozen=True)
+class LetterSettings:
+    from_name: str
+    from_address: str
+    site_url: str
+    footer: str
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str]) -> "LetterSettings":
+        return cls(
+            environ.get("LETTER_FROM_NAME", "Onboarding Checker"), environ.get("LETTER_FROM_ADDRESS", "no-reply@onboarding-checker.example"),
+            environ.get("APPLICANT_SITE_URL", "http://localhost:5183"), environ.get("LETTER_FOOTER", "This is a demo project that uses made-up data only."),
+        )
+
+
+@dataclass(frozen=True)
+class Letter:
+    decision_id: str
+    run: int
+    outcome: str  # "approve" | "more" | "reject"
+    to_email: str  # as it was when the Decision was recorded
+    subject: str
+    body_text: str
+    body_html: str
+    replaces: str | None = None  # the id of the Letter this one replaces
+    wording: str = "template"  # "model" when the model worded the opening and closing, else the fixed template
+    wording_note: str | None = None  # why the template was used instead of the model: a reason code, never text
+
+
+@dataclass(frozen=True)
+class StoredLetter:
+    id: str
+    decision_id: str
+    run: int
+    at: str  # when it was written (ISO time), set by the database
+    outcome: str
+    status: str = "sending"  # a new Letter is claimed by whoever writes it; then recorded (default backend), sent, or failed
+
+
+class LetterStore(Protocol):
+    def case_contact(self, case_id: str) -> tuple[str, str]: ...  # (business name, contact email)
+    def previous_letter(self, case_id: str) -> StoredLetter | None: ...  # the latest Letter for the case
+    def save_letter(self, case_id: str, letter: Letter) -> StoredLetter | None: ...  # None when this Decision already has one
+    def mark_letter(self, letter_id: str, status: str, attempts: int = 0, error: str | None = None) -> None: ...
+
+
+@dataclass(frozen=True)
+class Delivery:
+    status: str  # "recorded" | "sent" | "failed"
+    attempts: int = 1
+    error: str | None = None  # a reason code (an exception type), never an address or any text
+
+
+class Backend(Protocol):
+    def deliver(self, stored: StoredLetter, letter: Letter) -> Delivery: ...
+
+
+class OutboxBackend:
+    """The default: the Letter is only recorded and shown to operators. Nothing leaves the machine."""
+
+    def deliver(self, stored: StoredLetter, letter: Letter) -> Delivery:
+        return Delivery("recorded", 0, None)
+
+
+# ---- the screen ---------------------------------------------------------------------------------------------------
+
+_FORBIDDEN = [
+    (r"\brisk\b", "risk"), (r"\btiers?\b", "tier"), (r"similarity", "similarity"), (r"mismatch", "check result"), (r"needs[_ ]review", "check result"),
+    (r"\bflags?\b", "flag"), (r"\bscores?\b", "score"), (r"\bR-\d+\b", "rule"), (r"\b[a-z]+(?:_[a-z]+)+\b", "check id"),
+    (r"analyst'?s? notes?", "analyst note"), (r"verified under", "rule"), (r"\bintake\b", "internal step"),
+]
+
+
+def screen(text: str) -> list[str]:
+    """What is wrong with this wording: the names of the kinds of internal detail found, never the text itself."""
+    return sorted({kind for pattern, kind in _FORBIDDEN if re.search(pattern, text, re.IGNORECASE)})
+
+
+# ---- the model's wording ------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Wording:
+    opening: str
+    closing: str
+
+
+class LetterWords(Protocol):
+    def word(self, outcome: str) -> Wording: ...  # sees only the outcome: "approve", "more" or "reject"
+
+
+_CONTRADICTS = {
+    "approve": r"not approve|reject|declin|cannot|unable|sorry|unfortunately|need (?:more|further)|missing",
+    "more": r"\bapproved\b|congratulat|reject|not approve|declin",
+    "reject": r"\bapproved\b|congratulat|pleased to|good news|welcome",
+}
+
+
+def check_wording(w: Wording, outcome: str, business: str, reason: str) -> list[str]:
+    """What is wrong with the model's wording: kinds of problem, never the text. Empty means it may be used."""
+    text = f"{w.opening} {w.closing}"
+    low = text.lower()
+    bad = set(screen(text))
+    if not w.opening.strip() or not w.closing.strip():
+        bad.add("empty")
+    if len(w.opening) > 240 or len(w.closing) > 160:
+        bad.add("too long")
+    if re.search(r"[\r\n]|\\n", text):
+        bad.add("not one short passage")
+    if re.search(r"\d", text):
+        bad.add("a number")
+    if re.search(r"https?://|www\.|@", text):
+        bad.add("a link or address")
+    if re.search(r"[<>]", text):
+        bad.add("markup")
+    if business.strip() and business.strip().lower() in low:
+        bad.add("the business name")
+    r = reason.strip().lower()
+    if r and (r[:25] in low):
+        bad.add("the reason")
+    if re.search(_CONTRADICTS.get(outcome, "$^"), low):
+        bad.add("contradicts the outcome")
+    return sorted(bad)
+
+
+def _model_wording(words: LetterWords | None, d: Decision, business: str) -> tuple[Wording | None, str | None]:
+    """The model's wording if it is usable, else None and a reason code. A failing model never stops the Letter."""
+    if words is None:
+        return None, None
+    try:
+        got = words.word(d.decision)
+    except DailyCapReached:
+        return None, "DAILY_CAP"
+    except ModelRefused:
+        return None, "MODEL_REFUSED"
+    except TimeoutError:
+        return None, "MODEL_TIMEOUT"
+    except Exception:
+        return None, "MODEL_ERROR"
+    if check_wording(got, d.decision, business, d.reason):
+        return None, "MODEL_REJECTED"
+    return got, None
+
+
+# ---- composing ----------------------------------------------------------------------------------------------------
+
+def _date(iso: str) -> str:
+    d = datetime.fromisoformat(iso)
+    return f"{d.day} {d.strftime('%B %Y')}"
+
+
+def compose_letter(d: Decision, business: str, to_email: str, s: LetterSettings, replaces: StoredLetter | None = None,
+                   wording: Wording | None = None, wording_note: str | None = None) -> Letter:
+    subject = {
+        "approve": f"Your application for {business} was approved",
+        "more": f"{business}: we need more documents for your application",
+        "reject": f"Your application for {business} was not approved",
+    }[d.decision]
+    opening = {
+        "approve": "Good news: your application has been approved.",
+        "more": "We have looked at your application and we need a little more from you before we can go further.",
+        "reject": "We have looked at your application and we are sorry to say that we cannot approve it.",
+    }[d.decision]
+    closing = "Thank you for your patience."
+    if wording is not None:  # already checked by `check_wording`; the facts stay in their fixed places below
+        opening, closing = wording.opening, wording.closing
+    lead = {"approve": "A note from us:", "more": "What we need:", "reject": "The reason:"}[d.decision]
+    link = f"{s.site_url.rstrip('/')}/#/intake" if d.decision == "more" else ""
+    link_line = "Please log in and upload what is asked for here, then hand your application over again: " if link else ""
+    replaced = f"This replaces our email of {_date(replaces.at)} about this application." if replaces else ""
+    fixed = [subject.replace(business, "X"), opening, lead, link_line, replaced, closing, s.footer]
+    problems = screen(" ".join(p for p in fixed if p))
+    if problems:
+        raise LetterRejected("the fixed wording contains internal detail: " + ", ".join(problems))
+    text_parts = [f"Application: {business}", replaced, opening, f"{lead} {d.reason}", f"{link_line}{link}".strip(), closing, "--", s.footer]
+    esc = html.escape
+    html_parts = [f"<p><b>Application:</b> {esc(business)}</p>", f"<p>{esc(replaced)}</p>" if replaced else "", f"<p>{esc(opening)}</p>",
+                  f"<p><b>{esc(lead)}</b> {esc(d.reason)}</p>",
+                  f'<p>{esc(link_line)}<a href="{esc(link)}">{esc(link)}</a></p>' if link else "", f"<p>{esc(closing)}</p>",
+                  f"<hr><p><small>{esc(s.footer)}</small></p>"]
+    return Letter(d.id, d.run, d.decision, to_email, subject, "\n\n".join(p for p in text_parts if p), "\n".join(p for p in html_parts if p),
+                  replaces.id if replaces else None, "model" if wording is not None else "template", wording_note)
+
+
+def issue_letter(store: LetterStore, case_id: str, d: Decision, s: LetterSettings, backend: Backend, words: LetterWords | None = None) -> StoredLetter | None:
+    """Write the Letter for this Decision to the Outbox, then try to deliver it. None when there is nothing to do or it already exists."""
+    if not d.id:
+        return None
+    business, email = store.case_contact(case_id)
+    if not _EMAIL.fullmatch(email.strip()):
+        logger.error("LETTER_SKIPPED NO_ADDRESS")
+        return None
+    previous = store.previous_letter(case_id)
+    wording, note = _model_wording(words, d, business)
+    letter = compose_letter(d, business, email.strip(), s, previous if previous and previous.run == d.run else None, wording, note)
+    stored = store.save_letter(case_id, letter)
+    if stored is None:
+        return None
+    try:
+        delivery = backend.deliver(stored, letter)
+        store.mark_letter(stored.id, delivery.status, delivery.attempts, delivery.error)
+        return replace(stored, status=delivery.status)
+    except Exception as err:
+        logger.error("LETTER_DELIVERY_FAILED %s", type(err).__name__)  # the Letter stays in the Outbox, waiting
+        return stored

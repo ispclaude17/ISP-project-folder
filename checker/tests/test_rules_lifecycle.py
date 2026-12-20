@@ -292,3 +292,34 @@ def test_the_lifecycle_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
     book.switch_off(rid, DEV, "off")
 
     assert caplog.text == ""
+
+
+def test_an_approvers_name_is_kept_whole_even_if_it_contains_the_word_and() -> None:
+    book = Book()
+    book.find_suggestions(three_cases() + [run_of("c4", "Iyer Trdrs", "Iyer Traders", btype="llp")], Proposes())
+    (pending,) = book.pending()
+    odd = Analyst("a7", "dev and ops", "analyst")
+
+    book.approve(pending.id, odd, "first", three_cases())
+    done = book.approve(pending.id, PRIYA, "second", three_cases())
+
+    assert done.approver_names == ("dev and ops", "Priya") and done.approver == "dev and ops and Priya"
+
+
+def test_the_analyst_who_drafted_a_rule_cannot_approve_it_and_ids_do_not_repeat_after_a_gap() -> None:
+    book = Book()
+    mine = book.draft(PRIYA, "abbreviation", "trdrs", "traders", "name", "partnership", "Hand written.")
+
+    with pytest.raises(RuleError, match="produced the suggestion"):
+        book.approve(mine.id, PRIYA, "Own rule.", [])
+    book.reject(mine.id, DEV, "Not wanted.")
+    assert book.draft(DEV, "abbreviation", "x", "y", "name", None, "next").id == "R-2"
+
+
+def test_replay_counts_an_intake_name_conflict_that_the_rule_would_explain_and_ignores_one_it_would_not() -> None:
+    def conflict(case: str, a: str, b: str) -> StoredRun:
+        return StoredRun(f"run-{case}", case, "partnership", False, (), frozenset(), (StoredCheck("intake_conflict:business_name", "needs_review", {"gst": a, "form": b}),))
+
+    result = replay(RuleSet(1, (rule(),)), [conflict("c1", "Sharma Trdrs", "Sharma Traders"), conflict("c2", "Sharma Traders Co", "Sharma Traders")], Settings())
+
+    assert [m.run_id for m in result.moved] == ["run-c1"] and result.other_changes == ()

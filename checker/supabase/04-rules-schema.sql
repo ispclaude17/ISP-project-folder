@@ -19,6 +19,7 @@ create table if not exists verification_rules (
   status          text not null check (status in ('pending', 'approved', 'off', 'rejected')),
   approver        text not null default '',
   approver_ids    text[] not null default '{}',
+  approver_names  text[] not null default '{}',
   source_analysts text[] not null default '{}',                       -- analysts whose cases produced the suggestion
   cases           int  not null default 0,
   reason          text not null default '',

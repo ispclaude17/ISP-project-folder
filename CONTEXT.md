@@ -68,3 +68,13 @@ Words with a specific meaning in this project. Use these terms and no synonyms. 
 
 "Application" and "submission" for a run or the record. "Validation" for what Intake does: Intake sorts and reads, and Verification checks. "Verified" anywhere in Intake: only Verification's code can say it.
 "Score" for a model's confidence: Intake has none; Verification has **Similarity**, from code. "Verification run" for a separate numbering: there is one Run number for the whole case. "Source of truth" for the pretend registry.
+
+**Tier**: The risk grade of a handed-over Run, set by code from the worst finding: verified, low, medium or high. Never set by the model.
+
+**Decision**: What happens to the application: approve, request additional documents, or reject. Made by the agent for verified and low-risk Runs and by an operator for the rest. Stored as a new record each time (who, tier, reason, time); a request for documents opens a new Run.
+
+**Reopen**: An operator recording a new decision over an automatic one, with a reason.
+
+**Letter**: The email an applicant receives about a Decision (approved, rejected, or more documents needed). Sent automatically, once per Decision, as soon as the Decision is recorded. Built by code from the Decision only: the business name, the outcome, the reason the applicant is allowed to read, and for a request for documents what to provide. The model may only word it; code screens the result and falls back to a fixed template. A Letter never contains the tier, check results, flags, scores, other people's details or analyst notes. The Letter for a reopened Decision says it replaces the earlier one. Not sent for anything else: "being checked" stays on the status page.
+
+**Outbox**: The record of every Letter: to whom, which Decision, the exact text, and whether it was sent. By default Letters are only recorded here and shown to operators; a real mail provider is switched on separately by the owner.

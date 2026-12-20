@@ -1,0 +1,6 @@
+
+.env
+.env.*
+!.env.example
+.demo-data/
+checker/demo/documents/

@@ -55,6 +55,7 @@ def _measures() -> dict[str, str]:
             out[spec["id"]] = spec.get("measure", "name")
         elif spec["kind"] in ("declared_name", "registry"):
             out[spec["id"]] = "name"
+    out["intake_conflict"] = "name"  # Intake's business-name conflict: a rule may explain it, never a plain similarity
     return out
 
 
@@ -93,7 +94,10 @@ def replay(candidate: RuleSet, runs: list[StoredRun], settings: Settings) -> Rep
             measure = _measure_of(c.check_id)
             after = c.status
             if measure and len(c.values) >= 2:
-                after = compare(list(c.values.values()), measure, _bands(measure, settings), run.business_type, candidate).status
+                cmp = compare(list(c.values.values()), measure, _bands(measure, settings), run.business_type, candidate)
+                after = cmp.status
+                if c.check_id.startswith("intake_conflict") and not (cmp.status == "verified" and cmp.applied):
+                    after = c.status
             statuses.append(after)
             if after != c.status:
                 item = ReplayItem(run.run_id, c.check_id, c.status, after)
@@ -260,7 +264,8 @@ class RuleBook:
         self._need_analyst(who)
         if type_ not in RULE_TYPES:
             raise RuleError("That rule type is not on the list.")
-        rule = Rule(self._next_id(), type_, normalise(find), normalise(replace), field_kind, business_type, approver="", status="pending")
+        rule = Rule(self._next_id(), type_, normalise(find), normalise(replace), field_kind, business_type, approver="", status="pending",
+                    source_analysts=frozenset({who.id}))  # the drafter is a source: they cannot approve their own rule
         self._add(rule)
         return rule
 
@@ -282,11 +287,11 @@ class RuleBook:
         report = self.preview(rule_id, runs)
         if report.blocked:
             raise RuleError("The replay is blocked: " + " ".join(report.reasons))
-        ids, names = rule.approver_ids + (who.id,), (rule.approver.split(" and ") if rule.approver else []) + [who.name]
+        ids, names = rule.approver_ids + (who.id,), rule.approver_names + (who.name,)
         needed = 1 if risk_of(rule) == "low" else 2
         if len(ids) < needed:
-            return self._put(dataclasses.replace(rule, approver_ids=ids, approver=" and ".join(names)))
-        done = self._put(dataclasses.replace(rule, status="approved", approver_ids=ids, approver=" and ".join(names)))
+            return self._put(dataclasses.replace(rule, approver_ids=ids, approver_names=names, approver=" and ".join(names)))
+        done = self._put(dataclasses.replace(rule, status="approved", approver_ids=ids, approver_names=names, approver=" and ".join(names)))
         self._version("approve", done, who, why)
         return done
 
@@ -306,7 +311,7 @@ class RuleBook:
         """A changed scope is a different rule: it goes back to pending, with no approvals, and must be approved again."""
         self._need_analyst(who)
         edited = self._put(dataclasses.replace(
-            self.rule(rule_id), field_kind=field_kind, business_type=business_type, status="pending", approver="", approver_ids=(),
+            self.rule(rule_id), field_kind=field_kind, business_type=business_type, status="pending", approver="", approver_ids=(), approver_names=(),
         ))
         self._version("edit", edited, who, why)
         return edited
@@ -323,7 +328,7 @@ class RuleBook:
             raise RuleError("Only an analyst can do this.")
 
     def _next_id(self) -> str:
-        return f"R-{len(self._s.rules) + 1}"
+        return f"R-{1 + max((int(i.removeprefix('R-')) for i in self._s.rules), default=0)}"
 
     def _add(self, rule: Rule) -> None:
         self._s.rules[rule.id] = rule
