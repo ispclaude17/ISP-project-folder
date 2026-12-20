@@ -31,6 +31,35 @@ cd customer-site && npm install && cp .env.example .env && npm run dev     # htt
 cd operator-site && npm install && cp .env.example .env && npm run dev     # http://localhost:5174
 ```
 
+## Connect the two agents (Intake and Verification)
+
+The sites read and write Supabase directly, but the agents run as Python. Locally, start them in a third terminal:
+
+```bash
+cd ../checker && cp .env.example .env     # fill in the four settings; .env is git-ignored
+.venv/bin/python -m scripts.serve_local   # http://localhost:8787
+```
+
+- **Customer site, `#/intake`:** upload documents, the Intake agent reads them, and on hand-over Verification runs by itself (`VITE_INTAKE_API_URL`).
+- **Operator site, Workspace:** verification results appear in the queue and open as evidence by document; the **Rules** tab shows suggestions, replay, approved rules and versions (`VITE_VERIFICATION_API_URL`).
+- Needs the Supabase SQL `checker/supabase/01` to `04` run once, and your staff user in `intake_staff` (see `checker/DEPLOY.md`).
+- Sites built as single files and opened by double-click can still call the local agents. For a hosted site, deploy `checker/` to Vercel and put its address in the two `VITE_` settings.
+
+## Run it with no Supabase account (local demo)
+
+For trying everything on this computer, with no accounts, keys or internet:
+
+```bash
+cd ../checker && .venv/bin/python -m scripts.make_demo_documents    # once: made-up PDFs in checker/demo/documents
+.venv/bin/python -m scripts.demo_stack                              # a real Postgres + a local stand-in for Supabase + the agents
+# in two more terminals:
+cp customer-site/.env.demo.example customer-site/.env.demo; cp operator-site/.env.demo.example operator-site/.env.demo   # once
+cd customer-site && npm run dev:demo     # http://localhost:5183
+cd operator-site && npm run dev:demo     # http://localhost:5184
+```
+
+The terminal running `demo_stack` prints the demo logins. Upload a folder from `checker/demo/documents` on the customer site (`#/intake`, partnership, business name Sharma Traders, partners Asha Sharma and Ravi Sharma), hand it over, then open the operator site's Workspace. Everything is wiped when the stack restarts. Without `ANTHROPIC_API_KEY` documents are read by the scripted reader the tests use, which only understands our made-up layout. This stand-in is for trying the product, not a replacement for Supabase.
+
 ## Build a file anyone can open
 
 Each site builds to one self-contained HTML file (double-click to open; no server).

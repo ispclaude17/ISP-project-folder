@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 
-const API = (import.meta.env.VITE_VERIFICATION_API_URL as string | undefined) ?? ''
+export const API = (import.meta.env.VITE_VERIFICATION_API_URL as string | undefined) ?? ''
 
 export interface RuleRow {
   id: string; type: string; find_text: string; replace_text: string; field_kind: 'name' | 'address' | 'either'; business_type: string | null
@@ -27,6 +27,7 @@ export async function loadRules(): Promise<{ rules: RuleRow[]; versions: Version
 
 /** Calls the rules API with the signed-in staff member's own token; the server checks the role. */
 export async function rulesCall<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+  if (!API) throw new Error('The rules service address is not set. Set VITE_VERIFICATION_API_URL for this site.')
   const token = (await supabase?.auth.getSession())?.data.session?.access_token
   if (!token) throw new Error('Please sign in again.')
   const reply = await fetch(`${API}/api/rules?action=${action}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) })

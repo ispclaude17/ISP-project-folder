@@ -7,8 +7,10 @@ import { AuthUser } from '../lib/auth'
 import { btn, Card, Label, Page, PageHead, StatusPill } from '../ui'
 import { VerificationEvidence } from '../components/VerificationEvidence'
 import { RuleScreens } from '../components/RuleScreens'
-import { Check, colLabel, modelStepText } from '../lib/verification'
-import { listRuns, loadChecks, RunRow, worstGrade } from '../lib/verificationApi'
+import { DecisionPanel } from '../components/DecisionPanel'
+import { LettersList } from '../components/LettersList'
+import { Check, colLabel, DECISION_TEXT, DecisionRow, modelStepText, Tier, TIER_CLASS, TIER_TEXT, TIERS } from '../lib/verification'
+import { currentDecisions, listRuns, loadChecks, loadDecisions as loadRunDecisions, RunRow } from '../lib/verificationApi'
 
 type Decision = 'approve' | 'more' | 'reject'
 interface Closed { decision: Decision; reason: string; by: string; at: string }
@@ -175,7 +177,11 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
 
 const RUN_PREFIX = 'verification:'
 
-function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
+function TierPill({ t }: { t: Tier }) {
+  return <span className={`inline-block whitespace-nowrap text-[11px] uppercase tracking-wider font-medium border px-2 py-0.5 ${TIER_CLASS[t]}`}>{TIER_TEXT[t]}</span>
+}
+
+function VerificationRun({ run, decisions, onChanged, onBack }: { run: RunRow; decisions: DecisionRow[]; onChanged: () => void; onBack: () => void }) {
   const [checks, setChecks] = useState<Check[] | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { loadChecks(run.id).then(setChecks).catch((e) => setErr(e.message)) }, [run.id])
@@ -185,8 +191,11 @@ function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
         <button onClick={onBack} className="text-sm text-[#191919]/60 hover:text-[#191919] transition-colors duration-200">← Back to queue</button>
         <Label>Verification result · Run {run.run} · attempt {run.attempt} · as of {run.as_of}</Label>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl tracking-tight leading-tight">{run.business_name}</h1>
-        <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
+        <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · {run.contact_email ? <>contact <a className="underline" href={`mailto:${run.contact_email}`}>{run.contact_email}</a> · </> : null} checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
       </div>
+      <DecisionPanel caseId={run.case_id} run={run.run} tier={run.tier ?? 'medium'} reasons={run.tier_reasons ?? []}
+        decision={decisions[decisions.length - 1]} history={decisions} onDone={onChanged} />
+      <LettersList caseId={run.case_id} refresh={decisions.length} />
       <div className="mt-6 text-sm">
         <p className="text-[#191919]/70">{modelStepText(run.model_step)} Rule set version {run.rule_set_version ?? 0}.</p>
         {(run.flags ?? []).length > 0 && <div className="mt-3 border border-amber-200 bg-amber-50 px-4 py-3">
@@ -203,16 +212,66 @@ function VerificationRun({ run, onBack }: { run: RunRow; onBack: () => void }) {
   )
 }
 
-export default function Workspace({ user }: { user: AuthUser | null }) {
+/** Handed-over applications from the Verification agent, separated by tier. Verified and low risk are decided by the agent. */
+function VerificationQueue({ runs, decisionOf, closed, filter, setFilter, onOpen }: {
+  runs: RunRow[]; decisionOf: (r: RunRow) => DecisionRow | undefined; closed: boolean; filter: Tier | 'all'; setFilter: (t: Tier | 'all') => void; onOpen: (id: string) => void
+}) {
+  const seen = new Set<string>()
+  const latest = runs.filter((r) => { const k = `${r.case_id}:${r.run}`; if (seen.has(k)) return false; seen.add(k); return true })
+  const inTab = latest.filter((r) => closed === !!decisionOf(r))
+  const count = (t: Tier) => inTab.filter((r) => (r.tier ?? 'medium') === t).length
+  const rows = inTab.filter((r) => filter === 'all' || (r.tier ?? 'medium') === filter).sort((a, b) => TIERS.indexOf(a.tier ?? 'medium') - TIERS.indexOf(b.tier ?? 'medium'))
+  if (latest.length === 0) return null
+  return (
+    <div className="mb-8">
+      <h2 className="font-serif text-2xl tracking-tight mb-1">{closed ? 'Decided applications' : 'Applications waiting'}</h2>
+      <p className="text-sm text-[#191919]/60 mb-3">{closed ? 'Decisions made by the agent and by operators. An automatic decision can be reopened.' : 'Verified applications are approved by the agent and low risk ones decided by it; medium and high risk wait here for an operator.'}</p>
+      <div className="flex flex-wrap gap-2 mb-3">
+        <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-sm border ${filter === 'all' ? 'bg-[#191919] text-white border-[#191919]' : 'border-gray-300'}`}>All ({inTab.length})</button>
+        {TIERS.map((t) => <button key={t} onClick={() => setFilter(t)} className={`px-3 py-1.5 text-sm border ${filter === t ? 'bg-[#191919] text-white border-[#191919]' : 'border-gray-300'}`}>{TIER_TEXT[t]} ({count(t)})</button>)}
+      </div>
+      <div className="border border-gray-200 overflow-x-auto">
+        <table className="w-full text-sm min-w-[640px]">
+          <thead className="bg-[#F4F3F3] text-left text-[11px] uppercase tracking-wider text-[#191919]/50">
+            <tr><th className="px-4 py-3 font-medium">Run</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Checked</th><th className="px-4 py-3 font-medium">Tier</th><th className="px-4 py-3 font-medium">{closed ? 'Decision' : 'Who decides'}</th></tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {rows.length === 0 && <tr><td colSpan={5} className="px-4 py-4 text-[#191919]/50">Nothing here.</td></tr>}
+            {rows.map((r) => {
+              const d = decisionOf(r)
+              const t = r.tier ?? 'medium'
+              return (
+                <tr key={r.id} onClick={() => onOpen(r.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
+                  <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}</td>
+                  <td className="px-4 py-3 font-medium">{r.business_name}</td>
+                  <td className="px-4 py-3 text-[#191919]/60">{r.as_of}</td>
+                  <td className="px-4 py-3"><TierPill t={t} /></td>
+                  <td className="px-4 py-3">{d ? `${DECISION_TEXT[d.decision]} · ${d.decided_by}${d.auto ? ' (automatic)' : ''}` : (t === 'verified' || t === 'low') ? 'Agent (pending)' : 'Operator'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export default function Workspace({ user, startOn = 'open' }: { user: AuthUser | null; startOn?: 'open' | 'rules' }) {
   const [open, setOpen] = useState<string | null>(null)
-  const [tab, setTab] = useState<'open' | 'closed' | 'rules'>('open')
+  const [tab, setTab] = useState<'open' | 'closed' | 'rules'>(startOn)
   const [saved, setSaved] = useState<Record<string, Closed>>(load)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1500); return () => clearInterval(t) }, [])
   const SAMPLES = allCases()
   const aliases = useMemo(() => activeAliases(loadDecisions()), [open])
-  const [runs, setRuns] = useState<(RunRow & { grade: string })[]>([])
-  useEffect(() => { if (user) listRuns().then(async (rs) => setRuns(await Promise.all(rs.map(async (r) => ({ ...r, grade: worstGrade(await loadChecks(r.id).catch(() => [])) }))))) }, [user, open])
+  const [runs, setRuns] = useState<RunRow[]>([])
+  const [decisions, setDecisions] = useState<DecisionRow[]>([])
+  const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all')
+  const [version, setVersion] = useState(0)
+  useEffect(() => { if (user) { listRuns().then(setRuns); loadRunDecisions().then(setDecisions) } }, [user, open, version])
+  const now = currentDecisions(decisions)
+  const decisionOf = (r: RunRow) => now[`${r.case_id}:${r.run}`]
 
   if (!user)
     return (
@@ -225,7 +284,7 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
   const closedOf = (a: Application): Closed | undefined => saved[a.id] ?? a.closed
   const list = SAMPLES.filter((a) => (tab === 'open' ? !closedOf(a) : !!closedOf(a)))
   const openRun = open?.startsWith(RUN_PREFIX) ? runs.find((r) => r.id === open.slice(RUN_PREFIX.length)) : undefined
-  if (openRun) return <VerificationRun run={openRun} onBack={() => setOpen(null)} />
+  if (openRun) return <VerificationRun run={openRun} decisions={decisions.filter((d) => d.case_id === openRun.case_id && d.run === openRun.run)} onChanged={() => setVersion((v) => v + 1)} onBack={() => setOpen(null)} />
   const sel = SAMPLES.find((a) => a.id === open)
   if (sel)
     return <CaseView key={sel.id} app={sel} user={user} saved={closedOf(sel)} onBack={() => setOpen(null)} onSave={(c) => {
@@ -244,21 +303,13 @@ export default function Workspace({ user }: { user: AuthUser | null }) {
         ))}
       </div>
       {tab === 'rules' && <RuleScreens />}
+      {tab !== 'rules' && <VerificationQueue runs={runs} decisionOf={decisionOf} closed={tab === 'closed'} filter={tierFilter} setFilter={setTierFilter} onOpen={(id) => setOpen(RUN_PREFIX + id)} />}
       {tab !== 'rules' && <div className="border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
           <thead className="bg-[#F4F3F3] text-left text-[11px] uppercase tracking-wider text-[#191919]/50">
             <tr><th className="px-4 py-3 font-medium">Case</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Submitted</th><th className="px-4 py-3 font-medium">Officer</th><th className="px-4 py-3 font-medium">{tab === 'open' ? 'Check result' : 'Decision'}</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {tab === 'open' && runs.map((r) => (
-              <tr key={r.id} onClick={() => setOpen(RUN_PREFIX + r.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
-                <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}{r.attempt > 1 ? ` · attempt ${r.attempt}` : ''}</td>
-                <td className="px-4 py-3 font-medium">{r.business_name}</td>
-                <td className="px-4 py-3 text-[#191919]/60">{r.as_of}</td>
-                <td className="px-4 py-3 text-[#191919]/60">Verification</td>
-                <td className="px-4 py-3"><StatusPill s={r.grade as 'verified' | 'review' | 'failed'} /></td>
-              </tr>
-            ))}
             {list.map((a) => {
               const c = closedOf(a)
               return (

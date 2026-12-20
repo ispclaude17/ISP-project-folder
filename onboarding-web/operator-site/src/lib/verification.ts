@@ -57,3 +57,33 @@ export const modelStepText = (step: string): string => {
   return `Model step skipped (${code}): ${why[code] ?? 'see the code'}. The checks above are code results only.`
 }
 export interface IntakeFlag { code: string; subject: string; documents: string[] }
+
+export type Tier = 'verified' | 'low' | 'medium' | 'high'
+export const TIERS: Tier[] = ['high', 'medium', 'low', 'verified']
+export const TIER_TEXT: Record<Tier, string> = { verified: 'Verified', low: 'Low risk', medium: 'Medium risk', high: 'High risk' }
+export const TIER_CLASS: Record<Tier, string> = {
+  verified: 'bg-emerald-50 text-emerald-800 border-emerald-200', low: 'bg-sky-50 text-sky-800 border-sky-200',
+  medium: 'bg-amber-50 text-amber-800 border-amber-200', high: 'bg-red-50 text-red-800 border-red-200',
+}
+export const TIER_WHO: Record<Tier, string> = {
+  verified: 'The agent approves these by itself.', low: 'The agent decides these: approve, or ask for documents.',
+  medium: 'An operator decides.', high: 'An operator decides.',
+}
+export type DecisionKind = 'approve' | 'more' | 'reject'
+export const DECISION_TEXT: Record<DecisionKind, string> = { approve: 'Approved', more: 'More documents requested', reject: 'Rejected' }
+export interface DecisionRow { case_id: string; run: number; decision: DecisionKind; decided_by: string; auto: boolean; tier: Tier; reason: string; created_at: string }
+
+export type LetterState = 'waiting' | 'sending' | 'recorded' | 'sent' | 'failed'
+export interface LetterRow {
+  id: string; case_id: string; run: number; outcome: DecisionKind; to_email: string; subject: string; body_text: string
+  replaces: string | null; status: LetterState; created_at: string; attempts: number; last_error: string | null; sent_at: string | null; wording: 'model' | 'template'; wording_note: string | null
+}
+export const LETTER_STATE_TEXT: Record<LetterState, string> = {
+  waiting: 'Waiting to be sent', sending: 'Being sent', recorded: 'Recorded in the Outbox (not sent)', sent: 'Sent', failed: 'Failed',
+}
+export const WORDING_NOTE_TEXT: Record<string, string> = {
+  DAILY_CAP: 'the wording model reached its daily limit', MODEL_ERROR: 'the wording model failed', MODEL_TIMEOUT: 'the wording model took too long',
+  MODEL_REFUSED: 'the wording model declined', MODEL_REJECTED: 'the model\'s wording broke a rule',
+}
+export const wordingText = (l: Pick<LetterRow, 'wording' | 'wording_note'>): string =>
+  l.wording === 'model' ? 'Wording: written by the AI model, screened by code' : `Wording: fixed template${l.wording_note ? ` (${WORDING_NOTE_TEXT[l.wording_note] ?? l.wording_note})` : ''}`

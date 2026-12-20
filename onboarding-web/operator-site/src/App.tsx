@@ -4,7 +4,6 @@ import { useRoute } from './lib/useRoute'
 import Home from './pages/Home'
 import How from './pages/How'
 import Try from './pages/Try'
-import Rules from './pages/Rules'
 import Trust from './pages/Trust'
 import About from './pages/About'
 import Login from './pages/Login'
@@ -17,8 +16,8 @@ export default function App() {
       <Nav route={route} user={user} />
       {route === 'home' && <Home />}
       {route === 'how' && <How />}
-      {route === 'try' && <Try user={user} />}
-      {route === 'rules' && <Rules user={user} />}
+      {route === 'try' && <Try key="queue" user={user} />}
+      {route === 'rules' && <Try key="rules" user={user} startOn="rules" />}
       {route === 'trust' && <Trust />}
       {route === 'about' && <About />}
       {route === 'login' && <Login user={user} />}

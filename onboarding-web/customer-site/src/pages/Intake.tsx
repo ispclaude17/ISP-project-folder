@@ -3,19 +3,21 @@ import { AuthUser } from '../lib/auth'
 import { authConfigured } from '../lib/supabase'
 import * as api from '../lib/intakeApi'
 import { btn, Banner, Card, Label, Page, PageHead } from '../ui'
+import { LAST_CASE, OPEN_CASE } from './Status'
 
 const field = 'w-full border border-gray-300 px-3 py-2 text-sm bg-white'
 
 function Start({ onCreated }: { onCreated: (c: api.CaseRow) => void }) {
   const [type, setType] = useState('partnership')
   const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
   const [people, setPeople] = useState<api.Person[]>([{ name: '', role: 'partner' }])
   const [err, setErr] = useState('')
   const role = api.ROLES[type][0]
   const clean = people.map((p) => ({ name: p.name.trim(), role })).filter((p) => p.name)
   const go = async () => {
     setErr('')
-    try { onCreated(await api.createCase(type, name.trim(), clean)) } catch (e) { setErr((e as Error).message) }
+    try { onCreated(await api.createCase(type, name.trim(), clean, email)) } catch (e) { setErr((e as Error).message) }
   }
   return (
     <Card>
@@ -29,6 +31,10 @@ function Start({ onCreated }: { onCreated: (c: api.CaseRow) => void }) {
         <label className="text-sm">Business name
           <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="Sharma Traders" />
         </label>
+        <label className="text-sm">Contact email (required)
+          <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@yourbusiness.example" />
+          {email.trim() !== '' && !api.isEmail(email) && <span className="block mt-1 text-xs text-red-700">That does not look like an email address.</span>}
+        </label>
         <div className="text-sm">
           {role.charAt(0).toUpperCase() + role.slice(1)}s (as named on your documents)
           {people.map((p, i) => (
@@ -39,7 +45,7 @@ function Start({ onCreated }: { onCreated: (c: api.CaseRow) => void }) {
           )}
         </div>
         {err && <p className="text-sm text-red-700">{err}</p>}
-        <button className={`px-5 py-2.5 ${btn} w-fit`} disabled={!name.trim() || clean.length === 0} onClick={go}>Start</button>
+        <button className={`px-5 py-2.5 ${btn} w-fit`} disabled={!name.trim() || clean.length === 0 || !api.isEmail(email)} onClick={go}>Start</button>
       </div>
     </Card>
   )
@@ -56,6 +62,11 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
 
   const refresh = () => api.status(c.id).then((s) => { setSum(s); setDone(s.status === 'handed_over') }).catch((e) => setErr(e.message))
   useEffect(() => { refresh() }, [c.id])
+  useEffect(() => {  // after hand-over the decision can arrive at any moment (the agent's is immediate), so look again every few seconds
+    if (!done || sum?.decision) return
+    const t = setInterval(refresh, 4000)
+    return () => clearInterval(t)
+  }, [done, sum?.decision])
 
   const send = async (slot: string, file: File | undefined) => {
     if (!file) return
@@ -69,17 +80,24 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
   }
   const handOver = async () => {
     setErr('')
-    try { const r = await api.submit(c.id); if (r.status === 'handed_over' || r.status === 'already_handed_over') setDone(true); else setSum(r) } catch (e) { setErr((e as Error).message) }
+    try { const r = await api.submit(c.id); if (r.status === 'handed_over' || r.status === 'already_handed_over') { setDone(true); try { sessionStorage.setItem(LAST_CASE, c.id) } catch { /* the status page still opens */ } window.location.hash = '#/status' } else setSum(r) } catch (e) { setErr((e as Error).message) }
   }
 
   if (!sum) return <p className="text-sm text-[#191919]/60">{err || 'Loading…'}</p>
   return (
     <div className="grid gap-6">
       <div className="flex items-baseline justify-between">
-        <div><Label>{api.BUSINESS_TYPES.find((t) => t[0] === c.business_type)?.[1]}</Label><h2 className="font-serif text-2xl">{c.business_name}</h2></div>
+        <div><Label>{api.BUSINESS_TYPES.find((t) => t[0] === c.business_type)?.[1]}</Label><h2 className="font-serif text-2xl">{c.business_name}</h2>{c.contact_email && <p className="text-xs text-[#191919]/60 mt-1">{c.contact_email}</p>}</div>
         <button className="text-sm underline" onClick={onBack}>All applications</button>
       </div>
       {err && <p className="text-sm text-red-700">{err}</p>}
+      {sum.decision && (
+        <div className={`border px-4 py-3 text-sm ${sum.decision.decision === 'approve' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : sum.decision.decision === 'reject' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+          <b>{sum.decision.decision === 'approve' ? 'Your application is approved.' : sum.decision.decision === 'reject' ? 'Your application was not approved.' : 'We need more documents.'}</b>
+          <span className="block mt-1">{sum.decision.reason}</span>
+          {sum.decision.decision === 'more' && <span className="block mt-1">Upload what is asked below, then hand over again.</span>}
+        </div>
+      )}
       {last?.error && <div className="border border-red-200 bg-red-50 text-red-900 text-sm px-4 py-3"><span className="font-mono text-xs">{last.error.code}</span> {last.error.message}</div>}
       {last && last.status === 'already_uploaded' && <Banner>You already uploaded this exact file here, so nothing changed.</Banner>}
       {sum.flags.length > 0 && (
@@ -121,7 +139,7 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
         )
       })}
       {sum.refused_declarations.length > 0 && <Banner>One of your “does not apply” choices is not allowed for an RBI requirement, so that document is still needed.</Banner>}
-      {done ? <Banner>Handed over. Your application has gone to the verification step.</Banner> : (
+      {done ? <Banner>{sum.decision ? 'Handed over.' : 'Handed over. Your application is being checked.'}</Banner> : (
         <div>
           <button className={`px-6 py-3 ${btn}`} onClick={handOver}>Submit for verification</button>
           {!sum.complete && <p className="mt-2 text-xs text-[#191919]/60">{sum.missing.length} item(s) still missing. We will list them if you submit now.</p>}
@@ -135,7 +153,17 @@ export default function Intake({ user }: { user: AuthUser | null }) {
   const [cases, setCases] = useState<api.CaseRow[] | null>(null)
   const [open, setOpen] = useState<api.CaseRow | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => { if (user && authConfigured && !open) api.listCases().then(setCases).catch((e) => setErr(e.message)) }, [user, open])
+  useEffect(() => {
+    if (user && authConfigured && !open) {
+      api.listCases().then((list) => {
+        setCases(list)
+        let want: string | null = null  // "Continue" on the status page asks for one application to be opened
+        try { want = sessionStorage.getItem(OPEN_CASE); sessionStorage.removeItem(OPEN_CASE) } catch { /* open the list instead */ }
+        const found = want ? list.find((c) => c.id === want) : undefined
+        if (found) setOpen(found)
+      }).catch((e) => setErr(e.message))
+    }
+  }, [user, open])
 
   return (
     <Page>

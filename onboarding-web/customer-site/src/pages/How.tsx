@@ -101,7 +101,7 @@ export default function How() {
               </ul>
             </Card>
           </div>
-          <div className="mt-6"><Banner>See what you would go through as an applicant on the <a className="underline" href="#/try">Apply page</a>.</Banner></div>
+          <div className="mt-6"><Banner>See what you would go through as an applicant on the <a className="underline" href="#/intake">Apply page</a>.</Banner></div>
         </Section>
       </Page>
     </>

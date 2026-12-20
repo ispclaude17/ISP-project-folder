@@ -3,11 +3,11 @@ import { useAuth } from './lib/auth'
 import { useRoute } from './lib/useRoute'
 import Home from './pages/Home'
 import How from './pages/How'
-import Try from './pages/Try'
 import Trust from './pages/Trust'
 import About from './pages/About'
 import Login from './pages/Login'
 import Intake from './pages/Intake'
+import Status from './pages/Status'
 
 export default function App() {
   const route = useRoute()
@@ -17,8 +17,8 @@ export default function App() {
       <Nav route={route} user={user} />
       {route === 'home' && <Home />}
       {route === 'how' && <How />}
-      {route === 'try' && <Try user={user} />}
       {route === 'intake' && <Intake user={user} />}
+      {route === 'status' && <Status user={user} />}
       {route === 'trust' && <Trust />}
       {route === 'about' && <About />}
       {route === 'login' && <Login user={user} />}

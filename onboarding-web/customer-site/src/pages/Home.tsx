@@ -4,7 +4,7 @@ import { btn, Label } from '../ui'
 
 const rows: [string, string, string][] = [
   ['01', 'How it works', 'how'],
-  ['02', 'Apply', 'try'],
+  ['02', 'Apply', 'intake'],
   ['03', 'Trust', 'trust'],
 ]
 
@@ -21,7 +21,7 @@ export default function Home() {
         <p className="max-w-sm sm:max-w-md mt-5 sm:mt-6 md:mt-8 text-sm md:text-base text-[#191919]/70 leading-relaxed">
           Upload your documents step by step, see where your application stands, and get a clear letter at the end. A person at the bank always makes the decision.
         </p>
-        <a href="#/try" className={`mt-6 sm:mt-8 md:mt-10 px-6 sm:px-8 py-3 sm:py-3.5 ${btn}`}>Start your application</a>
+        <a href="#/intake" className={`mt-6 sm:mt-8 md:mt-10 px-6 sm:px-8 py-3 sm:py-3.5 ${btn}`}>Start your application</a>
       </div>
 
       <div className="relative z-10 mt-auto w-full max-w-5xl px-4 sm:px-6">

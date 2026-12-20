@@ -8,3 +8,4 @@ dist/
 *.local
 # Built single-file sites contain your Supabase URL/key and staff emails baked in. Rebuild instead of committing.
 share/*.html
+!.env.demo.example

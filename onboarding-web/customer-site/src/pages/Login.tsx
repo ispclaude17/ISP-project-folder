@@ -17,7 +17,7 @@ export default function Login({ user }: { user: AuthUser | null }) {
     setBusy(false)
     if (r.error) return setMsg(r.error)
     if (r.notice) return setMsg(r.notice)
-    window.location.hash = '#/try'
+    window.location.hash = '#/intake'
   }
   const field = 'w-full border border-gray-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#191919]'
 
@@ -28,7 +28,7 @@ export default function Login({ user }: { user: AuthUser | null }) {
         <Label>{mode === 'in' ? 'Log in' : 'Create account'}</Label>
         <h1 className="mt-3 font-serif text-3xl tracking-tight leading-tight">{user ? 'You are logged in' : mode === 'in' ? 'Welcome back' : 'Get started'}</h1>
         {user ? (
-          <p className="mt-4 text-sm text-[#191919]/70">Signed in as {user.email}. <a className="underline" href="#/try">Continue</a>.</p>
+          <p className="mt-4 text-sm text-[#191919]/70">Signed in as {user.email}. <a className="underline" href="#/intake">Continue</a>.</p>
         ) : (
           <form onSubmit={submit} className="mt-5 grid gap-3">
             <input className={field} type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />

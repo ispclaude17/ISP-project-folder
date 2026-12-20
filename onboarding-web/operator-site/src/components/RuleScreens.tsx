@@ -13,6 +13,7 @@ export function RuleScreens() {
   const [why, setWhy] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [offWhy, setOffWhy] = useState<Record<string, string>>({})
   const reload = () => loadRules().then(setData).catch((e) => setMsg(e.message))
   useEffect(() => { reload() }, [])
 
@@ -76,7 +77,9 @@ export function RuleScreens() {
           <div key={r.id} className="border border-gray-200 px-4 py-3 mb-2 flex justify-between gap-3 items-center">
             <span><span className="font-mono text-[13px]">{r.id}</span> <b className="font-mono">{r.find_text}</b> = <b className="font-mono">{r.replace_text}</b>
               <span className="block text-xs text-[#191919]/60">{r.type.replace('_', ' ')} · {SCOPE(r)} · approved by {r.approver} · {r.status === 'off' ? 'switched off' : 'on'}</span></span>
-            {r.status === 'approved' && <button disabled={busy || !why.trim()} title={why.trim() ? '' : 'Write a reason in the review box first'} onClick={() => act('switch_off', { rule_id: r.id, why })} className="px-3 py-1.5 text-sm border border-gray-300 disabled:opacity-40">Switch off</button>}
+            {r.status === 'approved' && <span className="flex gap-2 items-center">
+              <input value={offWhy[r.id] ?? ''} onChange={(e) => setOffWhy({ ...offWhy, [r.id]: e.target.value })} placeholder="Reason to switch off" className="border border-gray-300 px-2 py-1.5 text-sm" />
+              <button disabled={busy || !(offWhy[r.id] ?? '').trim()} onClick={() => act('switch_off', { rule_id: r.id, why: offWhy[r.id] })} className="px-3 py-1.5 text-sm border border-gray-300 disabled:opacity-40">Switch off</button></span>}
           </div>
         ))}
         {library.length > 0 && <div className="mt-6">
