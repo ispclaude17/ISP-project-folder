@@ -34,7 +34,7 @@ export function LettersList({ caseId, refresh }: { caseId: string; refresh: numb
         <div key={l.id} className="px-4 py-3 border-t border-gray-100 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <button className="text-left font-medium underline" onClick={() => setOpen(open === l.id ? null : l.id)}>{l.subject}</button>
-            <span className={`text-xs ${STATE_CLASS[l.status] ?? ''}`}>{LETTER_STATE_TEXT[l.status]}{l.status === 'failed' && l.last_error ? ` (${l.last_error}, ${l.attempts} tries)` : ''}</span>
+            <span className={`text-xs ${STATE_CLASS[l.status] ?? ''}`}>{LETTER_STATE_TEXT[l.status]}{l.status === 'failed' && l.last_error ? ` (${l.last_error}${l.attempts > 0 ? `, ${l.attempts} tries` : ""})` : ''}</span>
           </div>
           <p className="text-xs text-[#191919]/60 mt-1">
             {DECISION_TEXT[l.outcome]} · to {l.to_email} · written {new Date(l.created_at).toLocaleString('en-GB')}

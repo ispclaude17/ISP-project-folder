@@ -8,12 +8,16 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from .lifecycle import Analyst
-from .models import VerificationResult
+from .models import CheckResult, VerificationResult
 from .tiers import Tier
 from .verify import Settings
 
 DECISIONS = ("approve", "more", "reject")
 AGENT = "Agent"
+
+
+class DecisionConflict(Exception):
+    """The store refused a Decision because the Run already has one of that kind: someone else decided at the same moment."""
 
 
 class DecisionError(Exception):
@@ -66,12 +70,23 @@ def auto_decide(store: DecisionStore, case_id: str, run: int, result: Verificati
     """The agent's decision for this Run, or None when an operator must decide. It never rejects."""
     if tier.name not in ("verified", "low") or _final(store, case_id):
         return None
+    try:
+        return _auto(store, case_id, run, result, tier, settings)
+    except DecisionConflict:
+        return None  # another request has just decided this Run
+
+
+def _auto(store: DecisionStore, case_id: str, run: int, result: VerificationResult, tier: Tier, settings: Settings) -> Decision:
     if tier.name == "verified":
         return _record(store, case_id, Decision("approve", AGENT, True, "verified", "Every check was verified.", run))
     soft = [c for c in result.checks if c.status == "needs_review"]
-    if all(c.similarity is not None and c.similarity >= settings.closeness_floor for c in soft):
+    def close_enough(c: CheckResult) -> bool:
+        floor = settings.address_closeness_floor if "address" in c.id else settings.closeness_floor
+        return c.similarity is not None and c.similarity >= floor
+
+    if all(close_enough(c) for c in soft):
         return _record(store, case_id, Decision("approve", AGENT, True, "low", "Only small spelling differences, all close enough to accept.", run))
-    address = any("address" in c.id for c in soft if c.similarity is None or c.similarity < settings.closeness_floor)
+    address = any("address" in c.id for c in soft if not close_enough(c))
     return _record(store, case_id, Decision("more", AGENT, True, "low", MORE_ADDRESS if address else MORE_NAME, run))
 
 
@@ -90,4 +105,7 @@ def operator_decide(store: DecisionStore, who: Analyst, case_id: str, run: int, 
     if mine and not mine[-1].auto:
         raise DecisionError("An operator's decision on this run is final.")
     tier = store.tier_of_run(case_id, run) or "unknown"
-    return _record(store, case_id, Decision(decision, who.name, False, tier, reason.strip(), run))
+    try:
+        return _record(store, case_id, Decision(decision, who.name, False, tier, reason.strip(), run))
+    except DecisionConflict:
+        raise DecisionError("Someone else has just decided this run, and an operator's decision is final.") from None

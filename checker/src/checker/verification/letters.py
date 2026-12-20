@@ -208,6 +208,16 @@ def compose_letter(d: Decision, business: str, to_email: str, s: LetterSettings,
                   replaces.id if replaces else None, "model" if wording is not None else "template", wording_note)
 
 
+def _failed_row(store: LetterStore, case_id: str, d: Decision, to: str, code: str) -> StoredLetter | None:
+    """No email can go for this Decision. Record that as a failed Letter so operators see why, instead of nothing."""
+    row = Letter(d.id, d.run, d.decision, to, "(email not written: see the reason in the state)", "", "", None, "template", code)
+    stored = store.save_letter(case_id, row)
+    if stored is None:
+        return None
+    store.mark_letter(stored.id, "failed", 0, code)
+    return replace(stored, status="failed")
+
+
 def issue_letter(store: LetterStore, case_id: str, d: Decision, s: LetterSettings, backend: Backend, words: LetterWords | None = None) -> StoredLetter | None:
     """Write the Letter for this Decision to the Outbox, then try to deliver it. None when there is nothing to do or it already exists."""
     if not d.id:
@@ -215,10 +225,14 @@ def issue_letter(store: LetterStore, case_id: str, d: Decision, s: LetterSetting
     business, email = store.case_contact(case_id)
     if not _EMAIL.fullmatch(email.strip()):
         logger.error("LETTER_SKIPPED NO_ADDRESS")
-        return None
+        return _failed_row(store, case_id, d, "(no address)", "NO_ADDRESS")
     previous = store.previous_letter(case_id)
     wording, note = _model_wording(words, d, business)
-    letter = compose_letter(d, business, email.strip(), s, previous if previous and previous.run == d.run else None, wording, note)
+    try:
+        letter = compose_letter(d, business, email.strip(), s, previous if previous and previous.run == d.run else None, wording, note)
+    except LetterRejected:
+        logger.error("LETTER_REJECTED SETTINGS")
+        return _failed_row(store, case_id, d, email.strip(), "LETTER_REJECTED")
     stored = store.save_letter(case_id, letter)
     if stored is None:
         return None

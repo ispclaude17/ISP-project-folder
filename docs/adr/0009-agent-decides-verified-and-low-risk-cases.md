@@ -7,7 +7,7 @@ Until now Verification only showed results and every case waited for an operator
 
 ## Decision
 - Code sets the tier from the check results, never the model. Worst finding decides: **verified** (every check verified or not applicable, no Intake conflict or flag); **low** (only name or address closeness needing review); **medium** (source unavailable, expired document, Intake conflict or flag, a model flag, or any other review item); **high** (any `mismatch` or `invalid`, a record not found, or two or more medium findings).
-- **Verified** cases are approved automatically. **Low** cases are approved if every close difference is at or above a closeness floor (default 0.85), otherwise the agent requests additional documents. The agent never rejects. Medium and high cases wait for an operator, who can approve, request documents or reject.
+- **Verified** cases are approved automatically. **Low** cases are approved if every close difference is at or above a closeness floor (default 0.92 for names, 0.85 for addresses; a one-word change such as Foods for Goods stays below it), otherwise the agent requests additional documents. The agent never rejects. Medium and high cases wait for an operator, who can approve, request documents or reject.
 - Every decision is stored as a new row (who, tier, reason, time) and never changed. An operator can reopen an automatic decision by recording a new one with a reason; an operator's own decision is final. The applicant sees any decision at once.
 - A request for documents opens a new Run for the case, so the applicant can upload and hand over again.
 

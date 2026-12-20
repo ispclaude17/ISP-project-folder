@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from checker.verification import Settings, verify
-from checker.verification.decisions import Decision, DecisionError, StoredDecision, auto_decide, operator_decide
+from checker.verification.decisions import Decision, DecisionConflict, DecisionError, StoredDecision, auto_decide, operator_decide
 from checker.verification.letters import Letter, StoredLetter
 from checker.verification.lifecycle import Analyst
 from checker.verification.tiers import Tier, tier_of
@@ -165,3 +165,49 @@ def test_the_decision_row_has_no_values_in_it() -> None:
     d = replace(Decision("approve", "Agent", True, "low", "ok", 1))
 
     assert set(vars(d)) == {"decision", "by", "auto", "tier", "reason", "run", "id"}
+
+
+def _low(check_id: str, similarity: float) -> tuple[Any, Tier]:
+    from checker.verification import CheckResult, VerificationResult
+
+    result = VerificationResult(AS_OF, (CheckResult(check_id, "Names", "x", "bank", "needs_review", "close", {"a": "x", "b": "y"}, similarity),))
+    return result, Tier("low", (f"{check_id}: needs_review",))
+
+
+def test_a_name_that_is_a_different_word_is_not_approved_by_the_agent_even_though_it_is_close() -> None:
+    for similarity in (0.889, 0.846):  # 'Rao Foods' against 'Rao Goods', 'Mehta Exports' against 'Mehta Imports'
+        store = MemoryDecisions()
+        result, tier = _low("business_name_agrees", similarity)
+
+        decision = auto_decide(store, "c1", 1, result, tier, Settings())
+
+        assert decision is not None and decision.decision == "more" and store.opened == [2]
+
+
+def test_a_name_difference_that_is_only_a_slip_of_the_pen_is_still_approved() -> None:
+    store = MemoryDecisions()
+    result, tier = _low("business_name_agrees", 0.929)
+
+    decision = auto_decide(store, "c1", 1, result, tier, Settings())
+
+    assert decision is not None and decision.decision == "approve"
+
+
+def test_addresses_have_their_own_floor_because_their_review_band_is_lower() -> None:
+    for similarity, expected in ((0.86, "approve"), (0.80, "more")):
+        result, tier = _low("address_agrees", similarity)
+
+        decision = auto_decide(MemoryDecisions(), "c1", 1, result, tier, Settings())
+
+        assert decision is not None and decision.decision == expected
+
+
+def test_when_the_store_says_someone_else_just_decided_the_operator_is_told_it_is_final_and_the_agent_stands_down() -> None:
+    class Racing(MemoryDecisions):
+        def save_decision(self, case_id: str, d: Decision) -> str:
+            raise DecisionConflict
+
+    with pytest.raises(DecisionError, match="final"):
+        operator_decide(Racing(), PRIYA, "c1", 1, "approve", "x")
+    result = result_for(clean_readings())
+    assert auto_decide(Racing(), "c1", 1, result, tier_of(result), Settings()) is None

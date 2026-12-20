@@ -456,3 +456,12 @@ def test_the_letters_still_to_send_are_listed_oldest_first() -> None:
     store, seen = _outbox([{"id": "a"}, {"id": "b"}], [])
 
     assert store.due_letter_ids() == ["a", "b"] and "status=in.(waiting,sending)" in str(seen[0].url) and "order=created_at.asc" in str(seen[0].url)
+
+
+def test_a_decision_the_database_refuses_as_a_duplicate_is_reported_as_a_conflict() -> None:
+    from checker.verification.decisions import DecisionConflict
+
+    store, _ = make({"verification_decisions": httpx.Response(409, json={"code": "23505"})})
+
+    with pytest.raises(DecisionConflict):
+        store.save_decision("c1", Decision("approve", "Priya", False, "high", "ok", 1))

@@ -385,10 +385,13 @@ def test_an_application_cannot_be_created_without_a_valid_contact_email(db: psyc
         as_user(db, ALICE).execute("insert into intake_cases (business_type, business_name) values ('llp', 'Z LLP')")
 
 
+_RUNS = iter(range(100, 10_000))  # a fresh run number each time: one automatic Decision per case and run is allowed
+
+
 def _decision(db: psycopg.Connection, case: str, decision: str = "approve") -> str:
     row = as_user(db, None, "service_role").execute(
-        "insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 1, %s, 'Agent', true, 'verified', 'ok') returning id::text",
-        (case, decision)).fetchone()
+        "insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, %s, %s, 'Agent', true, 'verified', 'ok') returning id::text",
+        (case, next(_RUNS), decision)).fetchone()
     assert row is not None
     return str(row[0])
 
@@ -491,3 +494,18 @@ def test_the_letter_models_daily_cap_is_its_own_counter_and_only_the_service_may
         as_user(db, ALICE).execute("select letter_take_call('2031-02-01', 99)")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         as_user(db, STAFF).execute("select * from letter_model_calls")
+
+
+def test_a_run_can_have_one_automatic_and_one_operator_decision_but_never_two_of_the_same_kind(db: psycopg.Connection) -> None:
+    case = new_case(db, ALICE)
+
+    def add(auto: bool, who: str) -> None:
+        as_user(db, None, "service_role").execute(
+            "insert into verification_decisions (case_id, run, decision, decided_by, auto, tier, reason) values (%s, 7, 'approve', %s, %s, 'high', 'ok')", (case, who, auto))
+
+    add(True, "Agent")
+    add(False, "Priya")  # reopening an automatic decision is allowed
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        add(False, "Dev")  # two analysts at once: the second is refused
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        add(True, "Agent")

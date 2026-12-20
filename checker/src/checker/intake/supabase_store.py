@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from ..verification.decisions import Decision, StoredDecision
+from ..verification.decisions import Decision, DecisionConflict, StoredDecision
 from ..verification.letters import Letter, StoredLetter
 from ..verification.mail import STALE_SECONDS
 from ..verification.tiers import Tier
@@ -78,6 +78,8 @@ class SupabaseDecisions:
     def save_decision(self, case_id: str, d: Decision) -> str:
         reply = self._http.post(f"{self._url}/rest/v1/verification_decisions", headers={**self._headers, "Prefer": "return=representation"}, json={
             "case_id": case_id, "run": d.run, "decision": d.decision, "decided_by": d.by, "auto": d.auto, "tier": d.tier, "reason": d.reason})
+        if reply.status_code == 409:  # the database allows one automatic and one operator Decision per Run
+            raise DecisionConflict
         reply.raise_for_status()
         return str(reply.json()[0]["id"])
 

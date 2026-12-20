@@ -503,3 +503,25 @@ def test_a_failing_model_never_stops_the_letter_or_the_decision() -> None:
 
     letter = store.letters[0][2]
     assert out["status"] == "handed_over" and len(store.log) == 1 and letter.wording == "template" and letter.wording_note == "MODEL_ERROR"
+
+
+def test_after_the_applicant_hands_over_again_the_old_request_for_documents_is_no_longer_shown() -> None:
+    store = FakeStore()
+    full_pack(store)
+    store.log.append(StoredDecision(Decision("more", "Priya", False, "high", "Please send a current licence.", 1, "dec-1"), "t"))
+    store.case = replace(store.case, run=2)
+    store.records.append((2, {}, True))  # run 2 has been handed over and is not decided yet
+
+    out = handle_status(store, "case-1")
+
+    assert out["status"] == "handed_over" and out["run"] == 2 and "decision" not in out
+
+
+def test_a_decision_of_the_current_run_is_shown_even_when_it_is_handed_over() -> None:
+    store = FakeStore()
+    full_pack(store)
+    store.case = replace(store.case, run=2)
+    store.records.append((2, {}, True))
+    store.log.append(StoredDecision(Decision("approve", "Agent", True, "verified", "Every check was verified.", 2, "dec-2"), "t"))
+
+    assert handle_status(store, "case-1")["decision"]["decision"] == "approve"

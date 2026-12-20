@@ -203,7 +203,9 @@ def handle_status(store: Store, case_id: str) -> dict[str, Any]:
     _, summary = _summary(case, current)
     out: dict[str, Any] = {"status": "handed_over" if store.handed_over(case.id, case.run) else "open", "run": case.run, **summary}
     log = store.decisions(case.id)
-    if log:  # the applicant sees any decision at once, the agent's or an operator's
+    # The applicant sees the latest decision at once, the agent's or an operator's. A decision for an earlier Run is only shown while the
+    # current Run is still open for upload (a request for documents, or a reopened one); once it is handed over, it is being checked again.
+    if log and (log[-1].decision.run == case.run or out["status"] == "open"):
         d = log[-1]
         out["decision"] = {"decision": d.decision.decision, "reason": d.decision.reason, "by": d.decision.by, "auto": d.decision.auto,
                            "run": d.decision.run, "at": d.at}

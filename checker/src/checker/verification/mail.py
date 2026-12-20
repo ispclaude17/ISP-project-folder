@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 RETRIES = 3  # after the first try, so up to four attempts
 WAITS = (0.5, 1.0, 2.0)  # seconds before each retry
+MAX_PER_FLUSH = 25  # one request sends at most this many, so it finishes inside a host's time limit; press again for the rest
+STOP_BATCH_ON = {"SMTPAuthenticationError"}  # a login failure will fail every Letter the same way, so the batch stops
 STALE_SECONDS = 300  # a Letter still "sending" after this long was left behind by a request that died
 
 
@@ -69,9 +71,18 @@ class SmtpBackend:
                 return Delivery("sent", attempt + 1, None)
             except Exception as err:
                 error = type(err).__name__
+                if _permanent(err):
+                    return Delivery("failed", attempt + 1, error)  # trying again cannot help
                 if attempt < RETRIES:
                     self._sleep(WAITS[attempt])
         return Delivery("failed", RETRIES + 1, error)
+
+
+def _permanent(err: Exception) -> bool:
+    """A login failure, a 5xx refusal from the server, or a message the mail library will not build: retrying gives the same answer."""
+    if isinstance(err, (smtplib.SMTPAuthenticationError, smtplib.SMTPRecipientsRefused, ValueError)):
+        return True
+    return isinstance(err, smtplib.SMTPResponseException) and 500 <= err.smtp_code < 600
 
 
 def backend_from_env(environ: Mapping[str, str], letters: LetterSettings) -> Backend:
@@ -85,23 +96,36 @@ class OutboxStore(Protocol):
     def mark_letter(self, letter_id: str, status: str, attempts: int = 0, error: str | None = None) -> None: ...
 
 
-def send_letter(store: OutboxStore, letter_id: str, backend: Backend, resend: bool = False) -> StoredLetter | None:
+def _send(store: OutboxStore, letter_id: str, backend: Backend, resend: bool) -> tuple[StoredLetter | None, Delivery | None]:
     """Claim a Letter (atomically, so it cannot be sent twice at once), deliver it, record how it went. None if someone else has it."""
     from_statuses = ("waiting", "recorded", "sent", "failed") if resend else ("waiting",)
     claimed = store.claim_letter(letter_id, from_statuses, True)
     if claimed is None:
-        return None
+        return None, None
     stored, letter = claimed
     try:
         delivery = backend.deliver(stored, letter)
     except Exception as err:
         logger.error("LETTER_DELIVERY_FAILED %s", type(err).__name__)  # stays "sending": a later flush picks it up once stale
-        return stored
+        return stored, None
     store.mark_letter(stored.id, delivery.status, delivery.attempts, delivery.error)
-    return replace(stored, status=delivery.status)
+    return replace(stored, status=delivery.status), delivery
+
+
+def send_letter(store: OutboxStore, letter_id: str, backend: Backend, resend: bool = False) -> StoredLetter | None:
+    return _send(store, letter_id, backend, resend)[0]
 
 
 def flush_letters(store: OutboxStore, backend: Backend) -> list[StoredLetter]:
-    """Send every Letter that is still waiting (or was left stuck), once each."""
-    done = (send_letter(store, i, backend) for i in store.due_letter_ids())
-    return [s for s in done if s is not None]
+    """Send the Letters that are still waiting (or were left stuck), once each: at most MAX_PER_FLUSH, and none after a login failure."""
+    done: list[StoredLetter] = []
+    for letter_id in store.due_letter_ids():
+        if len(done) >= MAX_PER_FLUSH:
+            break
+        stored, delivery = _send(store, letter_id, backend, False)
+        if stored is None:
+            continue
+        done.append(stored)
+        if delivery is not None and delivery.error in STOP_BATCH_ON:
+            break
+    return done

@@ -35,7 +35,8 @@ class Settings:
     name_review: float = 0.70
     address_verified: float = 0.90
     address_review: float = 0.60
-    closeness_floor: float = 0.85  # a low-risk difference at or above this is approved by the agent; below it the agent asks for documents
+    closeness_floor: float = 0.92  # a low-risk NAME difference at or above this is approved by the agent; below it the agent asks for documents
+    address_closeness_floor: float = 0.85  # the same for addresses, whose review band is lower
     model_token_budget: int = 20_000  # a request estimated above this (characters / 4) is not sent
 
     @classmethod

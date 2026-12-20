@@ -16,6 +16,9 @@ create table if not exists verification_decisions (
   created_at timestamptz not null default clock_timestamp()
 );
 create index if not exists verification_decisions_case on verification_decisions (case_id, created_at);
+-- One automatic and one operator Decision per Run, so two people (or the agent and a person) cannot both decide it at once.
+create unique index if not exists verification_decisions_one_automatic on verification_decisions (case_id, run) where auto;
+create unique index if not exists verification_decisions_one_operator on verification_decisions (case_id, run) where not auto;
 
 drop trigger if exists decisions_are_final on verification_decisions;
 create trigger decisions_are_final before update or delete on verification_decisions

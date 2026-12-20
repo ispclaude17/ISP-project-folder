@@ -98,6 +98,7 @@ class MemoryLetters:
     rows: list[tuple[str, StoredLetter, Letter]] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
     fail_save: bool = False
+    errors: list[tuple[str, str | None]] = field(default_factory=list)
 
     def case_contact(self, case_id: str) -> tuple[str, str]:
         return self.contact
@@ -118,6 +119,7 @@ class MemoryLetters:
 
     def mark_letter(self, letter_id: str, status: str, attempts: int = 0, error: str | None = None) -> None:
         self.events.append(f"marked {status}")
+        self.errors.append((status, error))
 
 
 class RecordingBackend:
@@ -162,11 +164,29 @@ def test_a_later_decision_on_the_same_run_replaces_and_a_decision_on_a_new_run_d
     assert store.rows[2][2].replaces is None
 
 
-def test_a_decision_without_an_id_or_an_address_gets_no_letter_and_no_error() -> None:
-    store = MemoryLetters(contact=("Sharma Traders", ""))
-
-    assert issue_letter(store, "c1", APPROVE, SETTINGS, RecordingBackend(store.events)) is None
+def test_a_decision_without_an_id_gets_no_letter_and_no_error() -> None:
     assert issue_letter(MemoryLetters(), "c1", replace(APPROVE, id=""), SETTINGS, RecordingBackend([])) is None
+
+
+def test_a_case_with_no_valid_address_gets_a_failed_letter_row_so_operators_can_see_why_no_email_went() -> None:
+    store = MemoryLetters(contact=("Sharma Traders", ""))
+    backend = RecordingBackend(store.events)
+
+    stored = issue_letter(store, "c1", APPROVE, SETTINGS, backend)
+
+    assert stored is not None and stored.status == "failed" and backend.delivered == []
+    letter = store.rows[0][2]
+    assert letter.to_email == "(no address)" and "not written" in letter.subject and letter.body_text == "" and "marked failed" in store.events
+
+
+def test_settings_that_put_internal_wording_in_every_letter_leave_a_failed_row_naming_the_reason_not_silence() -> None:
+    store = MemoryLetters()
+    backend = RecordingBackend(store.events)
+
+    stored = issue_letter(store, "c1", APPROVE, replace(SETTINGS, footer="Risk tier: high"), backend)
+
+    assert stored is not None and stored.status == "failed" and backend.delivered == []
+    assert store.rows[0][2].wording_note == "LETTER_REJECTED" and store.errors == [("failed", "LETTER_REJECTED")]
 
 
 def test_issuing_never_logs_the_address_the_business_or_the_text(caplog: pytest.LogCaptureFixture) -> None:

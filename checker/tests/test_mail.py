@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from checker.verification.letters import Delivery, Letter, LetterSettings, OutboxBackend, StoredLetter
-from checker.verification.mail import RETRIES, SmtpBackend, SmtpSettings, backend_from_env, flush_letters, send_letter
+from checker.verification.mail import MAX_PER_FLUSH, RETRIES, SmtpBackend, SmtpSettings, backend_from_env, flush_letters, send_letter
 from scripts.mail_sink import MailSink
 
 SETTINGS = LetterSettings("Onboarding Checker", "no-reply@checker.example", "https://apply.example", "Demo project.")
@@ -127,15 +127,15 @@ class MemoryOutbox:
 
 
 class CountingBackend:
-    def __init__(self, status: str = "sent") -> None:
-        self.status = status
+    def __init__(self, status: str = "sent", error: str = "SMTPException") -> None:
+        self.status, self.error = status, error
         self.sent: list[str] = []
         self.calls = 0
 
     def deliver(self, stored: StoredLetter, letter: Letter) -> Delivery:
         self.calls += 1
         self.sent.append(stored.id)
-        return Delivery(self.status, 2, None if self.status == "sent" else "SMTPException")
+        return Delivery(self.status, 2, None if self.status == "sent" else self.error)
 
 
 def test_flush_sends_every_waiting_letter_once_and_a_second_flush_sends_nothing() -> None:
@@ -197,3 +197,48 @@ def test_without_resend_only_a_waiting_letter_can_be_taken_so_a_sent_one_is_neve
     results = [send_letter(box, name, b) for name in "abcd"]
 
     assert [r is not None for r in results] == [False, False, False, True] and b.sent == ["d"] and b.calls == 1
+
+
+def test_a_wrong_password_is_not_retried_because_trying_again_cannot_help(sink: MailSink) -> None:
+    locked = MailSink(require_auth=("mailer", "right-pass")).start()
+    sleeps: list[float] = []
+    try:
+        result = backend(locked, sleeps, "mailer", "wrong-pass").deliver(STORED, LETTER)
+    finally:
+        locked.stop()
+
+    assert result.status == "failed" and result.attempts == 1 and result.error == "SMTPAuthenticationError" and sleeps == []
+
+
+def test_a_permanent_refusal_is_not_retried_but_a_temporary_one_is() -> None:
+    def run(code: int) -> Delivery:
+        class Refusing:
+            def __init__(self, host: str, port: int, timeout: float = 0) -> None: pass
+            def __enter__(self) -> "Refusing": return self
+            def __exit__(self, *a: object) -> None: pass
+            def send_message(self, msg: Any) -> None: raise smtplib.SMTPResponseException(code, b"no")
+
+        return SmtpBackend(SmtpSettings("h", 25, "", "", "none"), SETTINGS, sleep=lambda s: None, smtp_class=Refusing).deliver(STORED, LETTER)
+
+    assert run(550).attempts == 1 and run(421).attempts == RETRIES + 1
+
+
+def test_flush_stops_at_the_first_login_failure_instead_of_trying_every_letter() -> None:
+    box, b = MemoryOutbox(), CountingBackend("failed", "SMTPAuthenticationError")
+    for name in "abcde":
+        box.add(name, "waiting")
+
+    out = flush_letters(box, b)
+
+    assert b.calls == 1 and [s.status for s in out] == ["failed"]
+
+
+def test_flush_takes_at_most_a_set_number_of_letters_at_a_time() -> None:
+    box, b = MemoryOutbox(), CountingBackend()
+    for i in range(MAX_PER_FLUSH + 10):
+        box.add(f"l{i:02d}", "waiting")
+
+    first = flush_letters(box, b)
+    second = flush_letters(box, b)
+
+    assert len(first) == MAX_PER_FLUSH and len(second) == 10 and b.calls == MAX_PER_FLUSH + 10
