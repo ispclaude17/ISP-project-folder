@@ -10,7 +10,11 @@ Words with a specific meaning in this project. Use these terms and no synonyms. 
 
 **Pack**: The set of files uploaded for one run.
 
-**Slot**: The document type an upload is labelled for (for example "GST certificate"). Each document type is its own upload. Code and the model classify the content, and a label that contradicts the content is a `WRONG_DOCUMENT` error.
+**Slot**: A place in a Pack for one document type, or one document type for one named person (for example "GST certificate", or "PAN card of Reena Shah"). The applicant no longer picks a slot: the sorter fills it from what the file says it is. A manual pick is only used for an Unsorted file.
+
+**Sorter**: The step of Intake that reads each uploaded file, classifies its content, and puts it in a slot. Documents of a person go to the declared person whose name on the document matches after normalising; a close but not exact name is never attached on its own.
+
+**Unsorted**: A file the sorter did not place: it could not tell the document type, the type needs a person it could not match, or the same file's type is not needed for the business type (listed as "not needed", never an error). The applicant picks a type or person by hand. If the content clearly contradicts the pick, it is a `WRONG_DOCUMENT` error.
 
 **Declared**: What the applicant typed at the start of the case: business type, business name, and the list of people with their roles. Contrast with what a document says. Intake keeps both and never compares them. Verification does that.
 
@@ -32,7 +36,7 @@ Words with a specific meaning in this project. Use these terms and no synonyms. 
 
 **Token**: An opaque stand-in that code swaps for a pattern-shaped identifier (PAN, GSTIN, CIN, Udyam number, phone, email, Aadhaar) before any model call. Code swaps the real value back afterwards.
 
-**Error**: The only two reasons Intake stops a case. *Wrong or unsupported file*, with reason codes `FORMAT_UNSUPPORTED`, `FILE_TOO_LARGE`, `TOO_MANY_PAGES`, `FILE_CORRUPT_OR_LOCKED`, `FILE_UNREADABLE`, `WRONG_DOCUMENT`; and *Missing required document*, with `REQUIREMENT_MISSING`. A reason names the slot and page, never a document value. An identical re-upload is a notice, not an error.
+**Error**: The only two reasons Intake stops a case. *Wrong or unsupported file* (`WRONG_DOCUMENT` now means the applicant picked a type for an Unsorted file and the content clearly contradicts it), with reason codes `FORMAT_UNSUPPORTED`, `FILE_TOO_LARGE`, `TOO_MANY_PAGES`, `FILE_CORRUPT_OR_LOCKED`, `FILE_UNREADABLE`, `WRONG_DOCUMENT`; and *Missing required document*, with `REQUIREMENT_MISSING`. A reason names the slot and page, never a document value. An identical re-upload is a notice, not an error.
 
 ## Verification
 
