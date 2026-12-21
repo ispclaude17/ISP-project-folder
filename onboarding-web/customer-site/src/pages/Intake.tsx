@@ -51,6 +51,91 @@ function Start({ onCreated }: { onCreated: (c: api.CaseRow) => void }) {
   )
 }
 
+type Dropped = { id: number; file: File; state: 'reading' | 'placed' | 'unsorted' | 'not_needed' | 'error' | 'failed'; slot?: string; type?: string | null; suggested?: string | null; message?: string }
+
+/** One place to drop every document. The agent sorts them; what it could not place is listed here to place by hand. */
+function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api.Summary; onSummary: (s: api.Summary) => void; locked: boolean }) {
+  const [items, setItems] = useState<Dropped[]>([])
+  const [over, setOver] = useState(false)
+  const [choice, setChoice] = useState<Record<number, string>>({})
+  const change = (id: number, patch: Partial<Dropped>) => setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)))
+
+  const sortOne = async (d: Dropped) => {
+    try {
+      const r = await api.sortFile(caseId, d.file)
+      onSummary(r as unknown as api.Summary)
+      change(d.id, { state: r.outcome, slot: r.slot ?? undefined, type: r.document_type, suggested: r.suggested_person, message: r.error?.message })
+      if (r.outcome === 'unsorted' && r.suggested_person && r.document_type) setChoice((c) => ({ ...c, [d.id]: `${r.document_type}|${r.suggested_person}` }))
+    } catch (e) { change(d.id, { state: 'failed', message: (e as Error).message }) }
+  }
+  const add = async (files: FileList | File[]) => {
+    const fresh: Dropped[] = Array.from(files).map((file, i) => ({ id: Date.now() + i, file, state: 'reading' }))
+    setItems((list) => [...fresh, ...list])
+    const queue = [...fresh]  // a few at a time, so each request stays short
+    await Promise.all(Array.from({ length: 3 }, async () => { for (let d = queue.shift(); d; d = queue.shift()) await sortOne(d) }))
+  }
+  const place = async (d: Dropped, slot: string) => {
+    change(d.id, { state: 'reading', message: undefined })
+    try {
+      const r = await api.uploadFile(caseId, slot, d.file)
+      onSummary(r)
+      change(d.id, r.error ? { state: 'unsorted', message: r.error.message } : { state: 'placed', slot })
+    } catch (e) { change(d.id, { state: 'unsorted', message: (e as Error).message }) }
+  }
+  const slots = Object.entries(sum.slot_labels)
+  const label = (slot?: string) => (slot ? sum.slot_labels[slot] ?? slot : '')
+
+  return (
+    <Card>
+      <Label>Drop all your documents here</Label>
+      <p className="mt-2 text-sm text-[#191919]/70">Upload everything together, in any order. We work out what each file is and file it for you. You can fix anything we got wrong below.</p>
+      {!locked && (
+        <label
+          className={`mt-4 flex flex-col items-center justify-center border border-dashed px-4 py-8 text-sm text-center cursor-pointer ${over ? 'border-[#191919] bg-[#F4F3F3]' : 'border-gray-400'}`}
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files) }}
+        >
+          Drag your files here, or choose them
+          <input type="file" multiple className="mt-3" accept="application/pdf,image/jpeg,image/png" onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
+        </label>
+      )}
+      {items.length > 0 && (
+        <ul className="mt-4 grid gap-3">
+          {items.map((d) => (
+            <li key={d.id} className="border border-gray-200 px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-mono text-xs break-all">{d.file.name}</span>
+                <span className="text-xs">
+                  {d.state === 'reading' && <span className="text-[#191919]/60">Reading…</span>}
+                  {d.state === 'placed' && <span className="text-emerald-800">✓ Filed as {label(d.slot)}</span>}
+                  {d.state === 'not_needed' && <span className="text-[#191919]/70">Not needed for this kind of business, so left out</span>}
+                  {d.state === 'error' && <span className="text-red-800">Could not use this file</span>}
+                  {d.state === 'failed' && <span className="text-red-800">Something went wrong</span>}
+                  {d.state === 'unsorted' && <span className="text-amber-900">We could not place this one</span>}
+                </span>
+              </div>
+              {(d.state === 'error' || d.state === 'failed') && d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
+              {d.state === 'unsorted' && (
+                <div className="mt-2">
+                  <p className="text-xs text-[#191919]/70">{d.suggested ? `This looks like a document for ${d.suggested}, but the name is not spelled exactly as you listed it. Is it theirs?` : d.type ? 'We recognised the document but could not tell whose it is. Choose where it belongs.' : 'We could not tell what this is. If it is one of the documents below, choose it; otherwise try a clearer copy.'}</p>
+                  {d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <select className={`${field} max-w-xs`} value={choice[d.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.id]: e.target.value })}>
+                      <option value="">Choose a document…</option>
+                      {slots.map(([slot, text]) => <option key={slot} value={slot}>{text}</option>)}
+                    </select>
+                    <button className={`px-4 py-1.5 text-sm ${btn}`} disabled={!choice[d.id] || locked} onClick={() => place(d, choice[d.id])}>Place it</button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
 function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
   const [sum, setSum] = useState<api.Summary | null>(null)
   const [last, setLast] = useState<api.UploadResult | null>(null)
@@ -105,6 +190,8 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
           <ul className="mt-2 text-sm list-disc ml-5 grid gap-1">{sum.flags.map((f, i) => <li key={i}>{f.text}</li>)}</ul>
         </Card>
       )}
+      <DropZone caseId={c.id} sum={sum} onSummary={(s) => setSum(s)} locked={done} />
+      <Label>Or add a specific document</Label>
       {sum.requirements.filter((r) => r.slots.length > 0 || r.id.endsWith(':people')).map((r) => {
         const met = r.status === 'met', waived = r.status === 'not_applicable'
         const slot = pick[r.id] ?? r.slots[0]
@@ -167,7 +254,7 @@ export default function Intake({ user }: { user: AuthUser | null }) {
 
   return (
     <Page>
-      <PageHead label="Document intake" title="Upload your documents" intro="Tell us about your business, then upload each document. We tell you straight away what is missing or unclear." />
+      <PageHead label="Document intake" title="Upload your documents" intro="Tell us about your business, then drop all your documents together. We sort them and tell you straight away what is missing or unclear." />
       <div className="grid gap-6">
         {!authConfigured && <Banner>This page needs the Supabase connection. Fill in <span className="font-mono">VITE_SUPABASE_URL</span> and <span className="font-mono">VITE_SUPABASE_ANON_KEY</span>.</Banner>}
         {authConfigured && !user && <Banner><a className="underline" href="#/login">Log in</a> to start. You will only ever see your own applications.</Banner>}

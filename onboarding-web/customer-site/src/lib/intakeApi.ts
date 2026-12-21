@@ -20,6 +20,12 @@ export interface UploadResult extends Summary {
   status: 'added' | 'replaced' | 'already_uploaded' | 'error'
   slot: string; error: { code: string; message: string; page: number | null } | null
 }
+/** What the sorter did with one dropped file: placed in a slot, left unsorted, or not needed for this kind of business. */
+export interface SortResult extends Omit<Summary, 'status'> {
+  outcome: 'placed' | 'unsorted' | 'not_needed' | 'error'
+  status: UploadResult['status'] | null; slot: string | null; document_type: string | null; suggested_person: string | null
+  error: UploadResult['error']
+}
 export interface Person { name: string; role: string }
 export interface CaseRow {
   id: string; business_type: string; business_name: string; contact_email?: string; people: Person[]
@@ -60,6 +66,14 @@ export async function uploadFile(caseId: string, slot: string, file: File): Prom
   const put = await supabase!.storage.from('intake-files').upload(path, file, { upsert: false })
   if (put.error) throw new Error('Could not store the file: ' + put.error.message)
   return call<UploadResult>('upload', { case_id: caseId, slot, file_path: path, file_name: file.name })
+}
+
+/** Drop a file with no label: the agent works out what it is and where it belongs. */
+export async function sortFile(caseId: string, file: File): Promise<SortResult> {
+  const path = `${caseId}/dropped/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe(file.name.replace(/\.[^.]+$/, ''))}${file.name.match(/\.[^.]+$/)?.[0] ?? ''}`
+  const put = await supabase!.storage.from('intake-files').upload(path, file, { upsert: false })
+  if (put.error) throw new Error('Could not store the file: ' + put.error.message)
+  return call<SortResult>('upload', { case_id: caseId, file_path: path, file_name: file.name })
 }
 
 export async function listCases(): Promise<CaseRow[]> {
