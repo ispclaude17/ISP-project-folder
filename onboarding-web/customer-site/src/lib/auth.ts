@@ -1,75 +1,59 @@
 import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 export interface AuthUser { email: string }
-export interface AuthResult { error?: string; notice?: string }
+export interface AuthResult { error?: string }
 
-import { SITE } from '../site'
-const USERS = `oc_${SITE}_users`
-const SESSION = `oc_${SITE}_session`
-const listeners = new Set<() => void>()
-const emit = () => listeners.forEach((f) => f())
+const PENDING = 'oc_login_pending'
+const LANDING = '#/intake'
 
-async function hash(s: string): Promise<string> {
-  if (globalThis.crypto?.subtle) {
-    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('oc:' + s))
-    return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, '0')).join('')
-  }
-  return btoa('oc:' + s)
-}
-const users = (): Record<string, string> => JSON.parse(localStorage.getItem(USERS) || '{}')
-
-export async function signUp(email: string, password: string): Promise<AuthResult> {
-  email = email.trim().toLowerCase()
-  if (supabase) {
-    const { data, error } = await supabase.auth.signUp({ email, password })
-    if (error) return { error: error.message }
-    return data.session ? {} : { notice: 'Check your email to confirm your account, then log in.' }
-  }
-  const u = users()
-  if (u[email]) return { error: 'An account with this email already exists. Log in instead.' }
-  u[email] = await hash(password)
-  localStorage.setItem(USERS, JSON.stringify(u))
-  localStorage.setItem(SESSION, email)
-  emit()
-  return {}
+/** The only way in: Google. Accounts are created by Google sign-in; there are no passwords here. */
+export async function signInWithGoogle(): Promise<AuthResult> {
+  if (!supabase) return { error: 'Sign-in is not set up on this site yet.' }
+  sessionStorage.setItem(PENDING, '1')
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + '/', queryParams: { prompt: 'select_account' } },
+  })
+  if (error) sessionStorage.removeItem(PENDING)
+  return error ? { error: error.message } : {}
 }
 
-export async function signIn(email: string, password: string): Promise<AuthResult> {
-  email = email.trim().toLowerCase()
-  if (supabase) {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return error ? { error: error.message } : {}
-  }
-  const stored = users()[email]
-  if (!stored || stored !== (await hash(password))) return { error: 'Incorrect email or password.' }
-  localStorage.setItem(SESSION, email)
-  emit()
-  return {}
+/** Only for `npm run dev:demo`, where a local stand-in replaces Google. Never available in a normal build. */
+export const passwordLoginAllowed = import.meta.env.MODE === 'demo'
+export async function signInWithPassword(email: string, password: string): Promise<AuthResult> {
+  if (!passwordLoginAllowed || !supabase) return { error: 'Use Google to sign in.' }
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
+  if (!error) sessionStorage.setItem(PENDING, '1')
+  return error ? { error: error.message } : {}
+}
+
+/** After signing in on the log-in page (or coming back from Google), go to the working page once. */
+function landIfJustSignedIn() {
+  if (!sessionStorage.getItem(PENDING)) return
+  sessionStorage.removeItem(PENDING)
+  window.location.hash = LANDING
 }
 
 export function signOut() {
-  if (supabase) supabase.auth.signOut()
-  localStorage.removeItem(SESSION)
-  emit()
+  supabase?.auth.signOut()
 }
 
 export function useAuth(): AuthUser | null {
-  const read = (): AuthUser | null => {
-    const e = localStorage.getItem(SESSION)
-    return e ? { email: e } : null
-  }
-  const [user, setUser] = useState<AuthUser | null>(read)
+  const [user, setUser] = useState<AuthUser | null>(null)
   useEffect(() => {
-    const on = () => setUser(read())
-    listeners.add(on)
     let unsub = () => {}
     if (supabase) {
-      supabase.auth.getSession().then(({ data }) => data.session && setUser({ email: data.session.user.email ?? '' }))
-      const { data } = supabase.auth.onAuthStateChange((_e, s) => setUser(s ? { email: s.user.email ?? '' } : null))
+      const handle = (s: Session | null, event?: string) => {
+        setUser(s ? { email: s.user.email ?? '' } : null)
+        if (event === 'SIGNED_IN' && s) landIfJustSignedIn()
+      }
+      supabase.auth.getSession().then(({ data }) => { if (data.session) handle(data.session) })
+      const { data } = supabase.auth.onAuthStateChange((event, s) => handle(s, event))
       unsub = () => data.subscription.unsubscribe()
     }
-    return () => { listeners.delete(on); unsub() }
+    return () => unsub()
   }, [])
   return user
 }
