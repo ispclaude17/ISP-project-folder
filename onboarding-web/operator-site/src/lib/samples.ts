@@ -59,7 +59,7 @@ export const SAMPLES: Application[] = seeds.map((s) => ({
 
 import { getSubmissions } from './store'
 
-// Seeded cases plus anything customers have submitted (newest first).
+// Cases customers have submitted (newest first). The built-in sample cases are only used by the Trust page.
 export function allCases(): Application[] {
   const subs: Application[] = getSubmissions()
     .sort((a, b) => b.submittedAt - a.submittedAt)
@@ -70,6 +70,6 @@ export function allCases(): Application[] {
       officer: 'Online',
       closed: s.decision,
     }))
-  return [...subs, ...SAMPLES]
+  return subs
 }
 export const isSubmission = (id: string) => id.startsWith('sub-')
