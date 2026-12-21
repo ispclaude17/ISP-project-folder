@@ -157,26 +157,51 @@ def _extract_pages(
         return IntakeError("FILE_CORRUPT_OR_LOCKED", slot)
 
 
+@dataclass(frozen=True)
+class Unclassified:
+    """The reader could not tell what kind of document this file is."""
+
+    file_hash: str
+
+
 def read_document(
     file: UploadedFile, slot: str, *, model: Model, ocr: OcrEngine | None = None, limits: Limits = Limits()
 ) -> Reading | IntakeError:
-    document_type, _, person = slot.partition("|")
+    """Read a file for the slot it is labelled for. A label the content clearly contradicts is WRONG_DOCUMENT."""
+    document_type, _, _ = slot.partition("|")
     if document_type not in _specs():
         raise ValueError(f"unknown slot {slot!r}")
+    result = _read(file, slot, model=model, ocr=ocr, limits=limits)
+    assert not isinstance(result, Unclassified)  # a labelled read always has a type
+    return result
+
+
+def read_unlabelled(
+    file: UploadedFile, *, model: Model, ocr: OcrEngine | None = None, limits: Limits = Limits()
+) -> Reading | IntakeError | Unclassified:
+    """Read a file with no label: the content decides the document type (ADR 0011). The person is not set here."""
+    return _read(file, None, model=model, ocr=ocr, limits=limits)
+
+
+def _read(
+    file: UploadedFile, slot: str | None, *, model: Model, ocr: OcrEngine | None, limits: Limits
+) -> Reading | IntakeError | Unclassified:
+    label = slot or "file"
+    document_type, _, person = (slot or "").partition("|")
     extension = file.name.rsplit(".", 1)[-1].lower() if "." in file.name else ""
     if extension not in _MAGIC:
-        return IntakeError("FORMAT_UNSUPPORTED", slot)
+        return IntakeError("FORMAT_UNSUPPORTED", label)
     if len(file.content) > limits.max_bytes:
-        return IntakeError("FILE_TOO_LARGE", slot)
+        return IntakeError("FILE_TOO_LARGE", label)
     if not file.content.startswith(_MAGIC[extension]):
-        return IntakeError("FILE_CORRUPT_OR_LOCKED", slot)
+        return IntakeError("FILE_CORRUPT_OR_LOCKED", label)
 
-    pages = _extract_pages(file, extension, slot, limits, ocr)
+    pages = _extract_pages(file, extension, label, limits, ocr)
     if isinstance(pages, IntakeError):
         return pages
     if not _readable("".join(pages)):
         first_empty = next((i + 1 for i, text in enumerate(pages) if not _readable(text)), 1)
-        return IntakeError("FILE_UNREADABLE", slot, page=first_empty)
+        return IntakeError("FILE_UNREADABLE", label, page=first_empty)
 
     tokenised, candidates = tokenise(pages)
     catalog = _catalog()
@@ -188,10 +213,14 @@ def read_document(
     )
     answer = _call_model(model, request)
     classified_by = "model"
-    if answer is None:
+    if slot is None:
+        if answer is None or answer.document_type not in _specs():
+            return Unclassified(hashlib.sha256(file.content).hexdigest())
+        document_type = answer.document_type
+    elif answer is None:
         classified_by = "label_only"
     elif answer.document_type != document_type:
-        return IntakeError("WRONG_DOCUMENT", slot)
+        return IntakeError("WRONG_DOCUMENT", label)
 
     fields = _build_fields(document_type, answer, pages, tokenised, candidates)
     name_keys: list[str] = catalog["business_name_keys"]

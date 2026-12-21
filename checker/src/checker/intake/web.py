@@ -15,7 +15,7 @@ from ..verification.decide_web import DecideDeps
 from ..verification.letters import LetterWords
 from ..verification.letters_web import LettersDeps
 from ..verification.rules_web import RulesDeps
-from .service import ServiceError, Store, handle_status, handle_submit, handle_upload
+from .service import ServiceError, Store, handle_sort, handle_status, handle_submit, handle_upload
 
 
 @dataclass(frozen=True)
@@ -65,6 +65,9 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         path = _text(data, "file_path")
         if not path.startswith(f"{case_id}/"):
             raise ServiceError("the file must be in this case's folder")
+        slot = data.get("slot")
+        if slot in (None, ""):  # no label: the sorter places the file by what it says it is (ADR 0011)
+            return 200, handle_sort(store, deps.model, deps.ocr, case_id, path, _text(data, "file_name"))
         out = handle_upload(store, deps.model, deps.ocr, case_id, _text(data, "slot"), path, _text(data, "file_name"))
         return 200, out
     except ServiceError as err:

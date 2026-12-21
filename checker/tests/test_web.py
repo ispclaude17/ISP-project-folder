@@ -89,3 +89,12 @@ def test_the_daily_cap_gets_a_plain_message_not_a_500() -> None:
         d = deps(store)
         d = Deps(d.verify, d.store_for, Failing(err), None, d.registry)
         assert call("upload", body, d=d)[0] == code
+
+
+def test_an_upload_with_no_slot_goes_to_the_sorter() -> None:
+    store = FakeStore()
+    store.files["case-1/dropped/a.pdf"] = packs.pdf_for("gst").content
+
+    code, out = call("upload", {"case_id": "case-1", "file_path": "case-1/dropped/a.pdf", "file_name": "a.pdf"}, d=deps(store))
+
+    assert (code, out["outcome"], out["slot"]) == (200, "placed", "gst")

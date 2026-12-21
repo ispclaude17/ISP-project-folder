@@ -20,10 +20,11 @@ from ..verification.letters import LetterSettings, LetterStore, LetterWords, iss
 from ..verification.mail import backend_from_env
 from ..verification.model import VerificationModel
 from ..verification.tiers import Tier, tier_of
+from ..verification.matching import normalise, similarity
 from ..verification.rules import RuleSet
 from .ocr import OcrEngine
 from .pack import Pack
-from .read import UploadedFile
+from .read import Unclassified, UploadedFile, read_unlabelled
 from .serialize import reading_from_dict, reading_to_dict, record_to_dict
 
 # Q30 said 10, but a partnership with two partners needs 11 uploads before any retry. A setting, default 30.
@@ -195,6 +196,66 @@ def handle_upload(
         "error": {"code": error.code, "message": error.message, "page": error.page} if error else None,
         **summary,
     }
+
+
+_CLOSE_NAME = 0.8  # a name this close to a listed person is suggested, never attached on its own
+
+
+def _person_on(reading: Reading) -> str | None:
+    return next((f.value for f in reading.fields if f.key == "person_name" and f.value), None)
+
+
+def _save_unplaced(store: Store, case: Case, file_path: str, file_hash: str | None, status: str, error_code: str | None = None) -> None:
+    # Every file the agent has looked at is stored, so the hourly limit counts it; only placed files carry a slot and a reading.
+    store.save_upload(case.id, StoredUpload("unsorted", file_path, file_hash, status, error_code, None))
+
+
+def handle_sort(store: Store, model: Model, ocr: OcrEngine | None, case_id: str, file_path: str, file_name: str) -> dict[str, Any]:
+    """Read one dropped file with no label and place it by what it says it is (ADR 0011)."""
+    case = _case(store, case_id)
+    if store.handed_over(case.id, case.run):
+        raise ServiceError("this run has already been handed over", 409)
+    if store.uploads_in_last_hour(case.id) >= UPLOADS_PER_HOUR:
+        raise RateLimited()
+    current, past = _current(store.list_uploads(case.id))
+    pack = Pack(model=model, ocr=ocr)
+    pack.restore(current, past)
+
+    result = read_unlabelled(UploadedFile(file_name, store.download(file_path)), model=model, ocr=ocr)
+    out: dict[str, Any] = {"outcome": "unsorted", "status": None, "slot": None, "document_type": None, "suggested_person": None, "error": None}
+    if isinstance(result, IntakeError):
+        _save_unplaced(store, case, file_path, None, "error", result.code)
+        out.update(outcome="error", status="error", error={"code": result.code, "message": result.message, "page": result.page})
+    elif isinstance(result, Unclassified):
+        _save_unplaced(store, case, file_path, result.file_hash, "unsorted")
+    else:
+        out["document_type"] = result.document_type
+        allowed: dict[str, list[str]] = _catalog()["document_allowed_types"]
+        slot: str | None = result.document_type
+        if result.document_type in allowed and case.business_type not in allowed[result.document_type]:
+            _save_unplaced(store, case, file_path, result.file_hash, "not_needed")
+            out["outcome"] = "not_needed"
+            slot = None
+        elif result.document_type in _PERSON_DOCS:
+            on_card = _person_on(result)
+            people = [p["name"] for p in case.people]
+            exact = next((n for n in people if on_card and normalise(n) == normalise(on_card)), None)
+            if exact is not None:
+                slot = f"{result.document_type}|{exact}"
+            else:
+                slot = None
+                close = max(people, key=lambda n: similarity(n, on_card or ""), default=None)
+                if on_card and close is not None and similarity(close, on_card) >= _CLOSE_NAME:
+                    out["suggested_person"] = close
+                _save_unplaced(store, case, file_path, result.file_hash, "unsorted")
+        if slot is not None:
+            outcome = pack.adopt(result, slot)
+            placed = outcome.reading
+            store.save_upload(case.id, StoredUpload(slot, file_path, placed.file_hash if placed else None, outcome.status, None,
+                                                    reading_to_dict(placed) if placed else None))
+            out.update(outcome="placed", status=outcome.status, slot=slot)
+    _, summary = _summary(case, pack.readings())
+    return {**out, **summary}
 
 
 def handle_status(store: Store, case_id: str) -> dict[str, Any]:

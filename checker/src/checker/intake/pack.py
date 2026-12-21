@@ -1,5 +1,6 @@
 """A pack: one current file per slot, earlier files kept in history, results cached by file hash."""
 
+import dataclasses
 import hashlib
 from dataclasses import dataclass, field
 
@@ -41,6 +42,19 @@ class Pack:
             self._history.setdefault(slot, []).append(current)
         self._current[slot] = result
         return UploadOutcome("replaced" if current is not None else "added", result)
+
+    def adopt(self, reading: Reading, slot: str) -> UploadOutcome:
+        """Place a reading the sorter already made (the person is set from the slot) instead of reading the file again."""
+        document_type, _, person = slot.partition("|")
+        placed = dataclasses.replace(reading, document_type=document_type, person=person or None)
+        current = self._current.get(slot)
+        if current is not None and current.file_hash == placed.file_hash:
+            return UploadOutcome("already_uploaded", current)
+        self._cache[(placed.file_hash, slot)] = placed
+        if current is not None:
+            self._history.setdefault(slot, []).append(current)
+        self._current[slot] = placed
+        return UploadOutcome("replaced" if current is not None else "added", placed)
 
     def restore(self, current: tuple[Reading, ...], past: tuple[Reading, ...] = ()) -> None:
         """Rebuild a pack from stored readings (the service is stateless between calls)."""

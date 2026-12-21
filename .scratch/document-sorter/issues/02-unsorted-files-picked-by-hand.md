@@ -8,5 +8,5 @@
 
 - [ ] Picking the right type places the file and clears it from unsorted
 - [ ] Picking a type the content clearly contradicts gives `WRONG_DOCUMENT`
-- [ ] Picking when the reader cannot classify the file accepts the pick (label only), as today
+- [ ] A file the reader cannot classify cannot be forced into a slot (`WRONG_DOCUMENT`)
 - [ ] `WRONG_DOCUMENT` tests and wording updated to the new meaning
