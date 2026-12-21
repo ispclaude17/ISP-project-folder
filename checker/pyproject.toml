@@ -18,6 +18,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "checker.intake" = ["catalog.json"]
+"checker.verification" = ["catalog.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
