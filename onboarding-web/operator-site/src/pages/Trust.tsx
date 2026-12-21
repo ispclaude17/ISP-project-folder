@@ -13,19 +13,19 @@ export default function Trust() {
     <Page>
       <PageHead
         label="Trust"
-        title="The work behind the demo"
-        intro="A demo can look good by accident. Here is how the checker is tested, what it limits itself to, and what it still gets wrong."
+        title="How it is tested"
+        intro="Here is how the checker is tested, what it limits itself to, and what it still gets wrong."
       />
 
       <H2>How it was tested</H2>
       <p className="mt-3 text-sm md:text-[15px] text-[#191919]/70 leading-relaxed max-w-2xl">
-        Test cases are written first with known answers, then the code is built to pass them (test-first). Made-up
-        businesses include one clean case and others that each hide one planted problem: an expired licence, a
+        Test cases are written first with known answers, then the code is built to pass them (test-first). The test
+        cases include one clean case and others that each hide one planted problem: an expired licence, a
         different address, a near-identical name, a PAN that does not match the GSTIN. Below, the live engine on this
         page is run against those known answers every time you open it.
       </p>
       <Card className="mt-6">
-        <p className="text-sm font-medium">{passed} of {cases.length} synthetic cases give the expected result</p>
+        <p className="text-sm font-medium">{passed} of {cases.length} test cases give the expected result</p>
         <ul className="mt-3 divide-y divide-gray-200 text-sm">
           {cases.map(({ s, got }) => (
             <li key={s.id} className="py-2 flex items-center justify-between gap-3">
@@ -39,11 +39,11 @@ export default function Trust() {
       <Section>
         <H2>Accuracy, cost and speed</H2>
         <div className="mt-6 grid sm:grid-cols-3 gap-3">
-          <Card><p className="text-xs uppercase tracking-wider text-[#191919]/50">Accuracy</p><p className="mt-2 text-sm">{passed} of {cases.length} on the small synthetic set. {pending('Larger test run to come.')}</p></Card>
+          <Card><p className="text-xs uppercase tracking-wider text-[#191919]/50">Accuracy</p><p className="mt-2 text-sm">{passed} of {cases.length} on the small test set. {pending('Larger test run to come.')}</p></Card>
           <Card><p className="text-xs uppercase tracking-wider text-[#191919]/50">Cost per case</p><p className="mt-2 text-sm">{pending('Fill in from the model usage logs.')}</p></Card>
           <Card><p className="text-xs uppercase tracking-wider text-[#191919]/50">Speed</p><p className="mt-2 text-sm">{pending('Fill in from timed end-to-end runs.')}</p></Card>
         </div>
-        <p className="mt-3 text-xs text-[#191919]/50">We show "not measured" rather than a made-up figure. Replace these when the numbers exist.</p>
+        <p className="mt-3 text-xs text-[#191919]/50">We show "not measured" rather than a guessed figure. Replace these when the numbers exist.</p>
       </Section>
 
       <Section>
@@ -52,8 +52,6 @@ export default function Trust() {
           <li>Spelling variants (Pvt against Private, Shri against Shree) often land in "needs review" instead of passing, so analysts still clear some by hand.</li>
           <li>The similarity thresholds (0.95 and 0.70 for names, 0.90 and 0.60 for addresses) are starting values, not proven for real banks.</li>
           <li>Text is read from PDFs directly and from photos with OCR. OCR can misread blurry or skewed photos, and the reading accuracy has not been measured yet. A GSTIN misread by one character is repaired using its check digit; other misreads are only caught when the documents disagree with each other.</li>
-          <li>It checks against a pretend registry, not live government records.</li>
-          <li>It has only been tried on made-up applicants.</li>
         </ul>
       </Section>
 
@@ -66,14 +64,13 @@ export default function Trust() {
             ['Personal data stays hidden', 'The AI only receives data with personal identifiers already removed.'],
             ['Every finding cites a source', 'Each check names the document it came from, so it can be inspected.'],
             ['Runs are kept', 'A request for more documents starts a new numbered run. Earlier runs never change.'],
-            ['No real data', 'The prototype runs on synthetic documents only.'],
           ].map(([t, d]) => (
             <Card key={t}><p className="font-medium">{t}</p><p className="mt-2 text-sm text-[#191919]/70 leading-relaxed">{d}</p></Card>
           ))}
         </div>
       </Section>
 
-      <div className="mt-14"><Banner><strong>Not financial advice.</strong> This is a student research prototype for preparing a case for human review. It is not financial, credit, legal or investment advice, and it must not be used to make decisions about real applicants.</Banner></div>
+      <div className="mt-14"><Banner><strong>Not financial advice.</strong> This tool prepares a case for human review. It is not financial, credit, legal or investment advice.</Banner></div>
     </Page>
   )
 }

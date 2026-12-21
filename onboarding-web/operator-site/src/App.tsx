@@ -23,7 +23,7 @@ export default function App() {
       {route === 'login' && <Login user={user} />}
       {route !== 'home' && route !== 'login' && (
         <footer className="max-w-5xl mx-auto px-6 sm:px-10 pb-10 text-xs text-[#191919]/40">
-          Research prototype. All data is synthetic, so do not upload real documents. Not financial advice.
+          Not financial advice.
         </footer>
       )}
     </div>

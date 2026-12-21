@@ -36,7 +36,7 @@ class LetterSettings:
     def from_env(cls, environ: Mapping[str, str]) -> "LetterSettings":
         return cls(
             environ.get("LETTER_FROM_NAME", "Onboarding Checker"), environ.get("LETTER_FROM_ADDRESS", "no-reply@onboarding-checker.example"),
-            environ.get("APPLICANT_SITE_URL", "http://localhost:5183"), environ.get("LETTER_FOOTER", "This is a demo project that uses made-up data only."),
+            environ.get("APPLICANT_SITE_URL", "http://localhost:5183"), environ.get("LETTER_FOOTER", ""),
         )
 
 
@@ -198,12 +198,12 @@ def compose_letter(d: Decision, business: str, to_email: str, s: LetterSettings,
     problems = screen(" ".join(p for p in fixed if p))
     if problems:
         raise LetterRejected("the fixed wording contains internal detail: " + ", ".join(problems))
-    text_parts = [f"Application: {business}", replaced, opening, f"{lead} {d.reason}", f"{link_line}{link}".strip(), closing, "--", s.footer]
+    text_parts = [f"Application: {business}", replaced, opening, f"{lead} {d.reason}", f"{link_line}{link}".strip(), closing, "--" if s.footer else "", s.footer]
     esc = html.escape
     html_parts = [f"<p><b>Application:</b> {esc(business)}</p>", f"<p>{esc(replaced)}</p>" if replaced else "", f"<p>{esc(opening)}</p>",
                   f"<p><b>{esc(lead)}</b> {esc(d.reason)}</p>",
                   f'<p>{esc(link_line)}<a href="{esc(link)}">{esc(link)}</a></p>' if link else "", f"<p>{esc(closing)}</p>",
-                  f"<hr><p><small>{esc(s.footer)}</small></p>"]
+                  f"<hr><p><small>{esc(s.footer)}</small></p>" if s.footer else ""]
     return Letter(d.id, d.run, d.decision, to_email, subject, "\n\n".join(p for p in text_parts if p), "\n".join(p for p in html_parts if p),
                   replaces.id if replaces else None, "model" if wording is not None else "template", wording_note)
 

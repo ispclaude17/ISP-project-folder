@@ -169,7 +169,6 @@ export default function Intake({ user }: { user: AuthUser | null }) {
     <Page>
       <PageHead label="Document intake" title="Upload your documents" intro="Tell us about your business, then upload each document. We tell you straight away what is missing or unclear." />
       <div className="grid gap-6">
-        <Banner><strong>Made-up data only.</strong> This is a college project demo. Please do not upload real documents or real personal details.</Banner>
         {!authConfigured && <Banner>This page needs the Supabase connection. Fill in <span className="font-mono">VITE_SUPABASE_URL</span> and <span className="font-mono">VITE_SUPABASE_ANON_KEY</span>.</Banner>}
         {authConfigured && !user && <Banner><a className="underline" href="#/login">Log in</a> to start. You will only ever see your own applications.</Banner>}
         {err && <p className="text-sm text-red-700">{err}</p>}

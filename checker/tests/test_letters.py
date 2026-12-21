@@ -10,7 +10,7 @@ from checker.verification.letters import (
     Delivery, Letter, LetterRejected, LetterSettings, StoredLetter, compose_letter, issue_letter, screen,
 )
 
-SETTINGS = LetterSettings("Onboarding Checker", "no-reply@checker.example", "https://apply.example", "Demo project. Made-up data only.")
+SETTINGS = LetterSettings("Onboarding Checker", "no-reply@checker.example", "https://apply.example", "Questions? Reply to this email.")
 APPROVE = Decision("approve", "Agent", True, "verified", "Every check was verified.", 1, "d1")
 MORE = Decision("more", "Priya", False, "high", "Please send an electricity bill showing the shop address.", 1, "d2")
 REJECT = Decision("reject", "Priya", False, "high", "The business is not eligible for this account type.", 2, "d3")
@@ -215,3 +215,10 @@ def test_a_skipped_letter_logs_only_a_code_never_the_business_or_the_address(cap
     issue_letter(MemoryLetters(contact=("Sharma Traders", "not-an-address")), "c1", APPROVE, SETTINGS, RecordingBackend([]))
 
     assert "LETTER_SKIPPED NO_ADDRESS" in caplog.text and "Sharma" not in caplog.text and "not-an-address" not in caplog.text
+
+
+def test_with_no_footer_set_the_email_has_no_footer_line_and_no_divider() -> None:
+    assert LetterSettings.from_env({}).footer == ""
+    letter = compose_letter(MORE, "Sharma Traders", "asha@sharmatraders.example", replace(SETTINGS, footer=""))
+
+    assert "--" not in letter.body_text and "<hr>" not in letter.body_html

@@ -10,8 +10,6 @@ const steps = [
 ]
 
 const tools: [string, string][] = [
-  ['Made-up documents', 'Generated PDFs and photos for several fake businesses. One is clean; others each hide one planted problem.'],
-  ['Pretend registry', 'A local lookup standing in for PAN, GSTIN and registration records. It can answer "not found" and "unreachable".'],
   ['Checks written as code', 'PAN and GSTIN format, the GSTIN check digit, the GSTIN containing the PAN, state code, licence expiry, name and address similarity.'],
   ['The Claude model', 'Picks between candidate values on messy text and writes summaries. It only sees data with personal details hidden.'],
 ]
@@ -78,7 +76,6 @@ export default function How() {
               </Card>
             ))}
           </div>
-          <p className="mt-4 text-sm text-[#191919]/70">Everything runs on made-up data. No real customer records are used.</p>
         </Section>
 
         <Section>
