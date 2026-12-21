@@ -59,11 +59,13 @@ export default function Trust() {
         <H2>Controls and limits</H2>
         <div className="mt-6 grid sm:grid-cols-2 gap-3">
           {[
-            ['Only code sets a status', 'The AI cannot mark anything verified. Each rule is enforced in code and covered by a test.'],
-            ['A person always decides', 'Sign-off needs every flag acknowledged and a written reason.'],
+            ['Only code sets a status', 'The AI cannot mark anything verified or set a risk tier. Each rule is enforced in code and covered by a test.'],
+            ['A person decides the risky cases', 'The agent only approves verified and low-risk applications. It never rejects. Medium and high-risk cases need an operator and a written reason.'],
             ['Personal data stays hidden', 'The AI only receives data with personal identifiers already removed.'],
             ['Every finding cites a source', 'Each check names the document it came from, so it can be inspected.'],
             ['Runs are kept', 'A request for more documents starts a new numbered run. Earlier runs never change.'],
+            ['One email per decision', 'Each decision sends the applicant exactly one email, kept on record. It never contains internal details.'],
+            ['Applicants see only their own', 'An applicant sees their own applications and the decision, never the checks or the risk tier.'],
           ].map(([t, d]) => (
             <Card key={t}><p className="font-medium">{t}</p><p className="mt-2 text-sm text-[#191919]/70 leading-relaxed">{d}</p></Card>
           ))}
