@@ -122,7 +122,7 @@ ENTITIES: list[Entity] = [
     Entity(10, "partnership", "Shah Bearings Industries", ("Paresh Shah", "Dipti Shah"), "Shop 18, Kalupur Road", "name rule: Industries / Inds", gst_name="Shah Bearings Inds"),
     Entity(11, "partnership", "Modi Industries", ("Bhavin Modi", "Nisha Modi"), "Shop 2, Maninagar Road", "name rule: Industries / Inds", gst_name="Modi Inds"),
     Entity(12, "private_limited", "Kothari Industries Pvt. Ltd.", ("Alok Kothari", "Sheetal Kothari"), "Office 6, Paldi Road", "name rule: Industries / Inds", gst_name="Kothari Inds Pvt. Ltd."),
-    Entity(13, "partnership", "Amin Printers", ("Jatin Amin", "Rekha Amin"), "Shop 7, Gandhi Road", "medium: an expired trade licence, an operator decides", licence_expiry="30/06/2025"),
+    Entity(13, "partnership", "Amin Printers", ("Jatin Amin", "Rekha Amin"), "Shop 7, Gandhi Road", "medium: the GST certificate names the firm differently, an operator decides", gst_name="Amin Print Works"),
     Entity(14, "partnership", "Rana Motors", ("Vikram Rana", "Seema Rana"), "Showroom 1, Ellisbridge Road", "high: not in the registry", in_registry=False),
     Entity(15, "partnership", "Solanki Traders", ("Manoj Solanki", "Tina Solanki"), "Shop 10, Law Garden Road", "high: the electricity bill shows another address", bill_street="Flat 40, Satellite Heights"),
 ]

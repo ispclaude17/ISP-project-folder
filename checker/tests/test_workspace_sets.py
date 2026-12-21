@@ -27,8 +27,8 @@ def test_each_application_lands_in_the_tier_it_was_designed_for() -> None:
 
     assert [tiers[n] for n in (1, 2, 3, 4)] == ["verified"] * 4
     assert [tiers[n] for n in (5, 6, 7, 8)] == ["low"] * 4
-    assert [tiers[n] for n in (9, 10, 11, 12)] == ["medium"] * 4  # the name differs on the GST certificate: an operator decides
-    assert tiers[13] == "medium" and tiers[14] == "high" and tiers[15] == "high"
+    assert [tiers[n] for n in (9, 10, 11, 12, 13)] == ["medium"] * 5  # the name differs on the GST certificate: an operator decides
+    assert tiers[14] == "high" and tiers[15] == "high"
 
 
 def test_the_shared_differences_raise_two_rule_suggestions() -> None:
