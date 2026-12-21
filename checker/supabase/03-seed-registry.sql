@@ -10,3 +10,14 @@ on conflict (key) do nothing;
 insert into registry_registration (key, record_id, name) values
   ('GJ-SRT-2020-0457', 'reg-1', 'Sharma Traders')
 on conflict (key) do nothing;
+
+-- Made-up records for the JR Roadlines Pvt. Ltd. demo set (directors Jayesh Rajde and Dhiren Rajde). Not real.
+-- Shamson Tradelink Pvt. Ltd. is deliberately NOT here: it is the high-risk demo set.
+insert into registry_pan (key, record_id, name) values
+  ('AABCJ4455R', 'pan-4', 'JR Roadlines Pvt. Ltd.'),
+  ('BJRPR2211L', 'pan-5', 'Jayesh Rajde'),
+  ('CDRPR3322M', 'pan-6', 'Dhiren Rajde')
+on conflict (key) do nothing;
+insert into registry_gstin (key, record_id, name, address) values
+  ('24AABCJ4455R1Z4', 'gst-2', 'JR ROADLINES PVT. LTD.', 'Unit 12, Ashram Road, Ahmedabad, Gujarat 380009')
+on conflict (key) do nothing;

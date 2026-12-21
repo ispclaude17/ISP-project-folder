@@ -13,12 +13,16 @@ Sets 4 and 5: Sharma Traders with one partner, Khush Rajde (made-up PAN and Aadh
   set-8-expired-licence       an extra trade licence that has expired: medium risk, an operator decides
   set-4-khush-rajde-clean   one partner, everything agrees
   set-5-khush-rajde-gst-spelling   one partner, GST certificate spelled "SHARMA TRDRS"
+
+Sets 9 and 10: private limited companies (certificate of incorporation, MOA, AOA, board resolution; directors, not partners).
+  set-9-jr-roadlines-clean   JR Roadlines Pvt. Ltd., directors Jayesh Rajde and Dhiren Rajde: everything agrees and the registry knows it
+  set-10-shamson-tradelink-high-risk   Shamson Tradelink Pvt. Ltd., directors Khush Rajde and Jeet Rajde: not in the registry, documents disagree
 """
 
 import shutil
 from pathlib import Path
 
-from tests import factory, packs
+from tests import company_packs, factory, packs
 
 # A second made-up business owner for demos: one partner, made-up PAN and Aadhaar numbers. The PAN is in the demo registry seed.
 packs.PARTNERS["Khush Rajde"] = ("ABCPR4321K", "4567 8901 2345", "10/10/1990")
@@ -47,6 +51,14 @@ def write(folder: str, edits: dict[str, dict[str, str]], slots: list[str] | None
         (target / (slot.replace("|", " - ").replace(" ", "_").lower() + ".pdf")).write_bytes(factory.make_pdf([lines]))
 
 
+def write_company(folder: str, company: company_packs.Company) -> None:
+    target = OUT / folder
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    for slot in company_packs.slots_for(company):
+        (target / (slot.replace("|", " - ").replace(" ", "_").lower() + ".pdf")).write_bytes(factory.make_pdf([company_packs.lines_for(company, slot)]))
+
+
 def main() -> None:
     write("set-1-clean", {})
     write("set-2-gst-name-spelling", {"gst": {"SHARMA TRADERS": "SHARMA TRDRS", "Sharma Traders": "Sharma Trdrs"}})
@@ -56,6 +68,8 @@ def main() -> None:
     write("set-8-expired-licence", {"trade_licence": {"30/06/2027": "30/06/2025"}}, [*sharma_slots(), "trade_licence"])
     write("set-4-khush-rajde-clean", {}, khush_slots(), one_partner=True)
     write("set-5-khush-rajde-gst-spelling", {"gst": {"SHARMA TRADERS": "SHARMA TRDRS", "Sharma Traders": "Sharma Trdrs"}}, khush_slots(), one_partner=True)
+    write_company("set-9-jr-roadlines-clean", company_packs.JR_ROADLINES)
+    write_company("set-10-shamson-tradelink-high-risk", company_packs.SHAMSON_TRADELINK)
     print(f"Wrote {sum(1 for _ in OUT.rglob('*.pdf'))} made-up PDFs under {OUT}")
 
 

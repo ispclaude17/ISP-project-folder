@@ -19,6 +19,10 @@ LAYOUT: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "authority_letter": ("LETTER OF AUTHORITY OF PARTNERS", [("entity_name", "Entity name"), ("letter_date", "Letter date"), ("signatory_names", "Signatories")]),
     "identity_doc": ("AADHAAR IDENTITY CARD", [("person_name", "Name"), ("aadhaar_last4", "Aadhaar number"), ("date_of_birth", "Date of birth"), ("address", "Address")]),
     "trade_licence": ("TRADE LICENCE", [("business_name", "Business name"), ("licence_number", "Licence number"), ("address", "Address"), ("issue_date", "Issue date"), ("valid_until", "Valid until"), ("issuing_authority", "Issuing authority")]),
+    "cert_inc": ("CERTIFICATE OF INCORPORATION", [("entity_name", "Name of the company"), ("incorporation_number", "Corporate Identity Number"), ("incorporation_date", "Date of incorporation"), ("registered_office", "Registered office")]),
+    "moa": ("MEMORANDUM OF ASSOCIATION", [("entity_name", "Name of the company"), ("director_names", "Subscribers"), ("agreement_date", "Date of memorandum")]),
+    "aoa": ("ARTICLES OF ASSOCIATION", [("entity_name", "Name of the company"), ("director_names", "Subscribers"), ("agreement_date", "Date of articles")]),
+    "resolution": ("BOARD RESOLUTION", [("entity_name", "Name of the company"), ("resolution_date", "Date of resolution"), ("signatory_names", "Authorised signatories")]),
 }
 
 
