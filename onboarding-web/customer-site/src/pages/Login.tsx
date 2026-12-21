@@ -57,7 +57,7 @@ export default function Login({ user }: { user: AuthUser | null }) {
             {msg && <p className="text-sm text-red-700">{msg}</p>}
           </div>
         )}
-        <p className="mt-5 text-xs text-[#191919]/40">We use your Google account only to know who you are. We never see your Google password.</p>
+        <p className="mt-5 text-xs text-[#191919]/40">We use your Google account only to know who you are. We never see your Google password. <a className="underline" href="/privacy.html">Privacy policy</a></p>
       </div>
     </section>
   )

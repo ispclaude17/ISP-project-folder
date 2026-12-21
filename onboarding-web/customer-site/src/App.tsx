@@ -24,7 +24,7 @@ export default function App() {
       {route === 'login' && <Login user={user} />}
       {route !== 'home' && route !== 'login' && (
         <footer className="max-w-5xl mx-auto px-6 sm:px-10 pb-10 text-xs text-[#191919]/40">
-          Not financial advice.
+          Not financial advice. <a className="underline" href="/privacy.html">Privacy policy</a>
         </footer>
       )}
     </div>
