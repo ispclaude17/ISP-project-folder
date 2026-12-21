@@ -24,6 +24,7 @@ class Company:
     directors: dict[str, tuple[str, str, str]]  # name -> (PAN, Aadhaar, date of birth)
     holder_name: str = ""
     extra: dict[str, str] = field(default_factory=dict)
+    kind: str = "private_limited"  # or "llp"
 
 
 JR_ROADLINES = Company(
@@ -43,11 +44,22 @@ SHAMSON_TRADELINK = Company(
     holder_name="Shamson Tradelink Enterprises",
 )
 
+# An LLP: a firm with designated partners. A made-up pack, everything agrees, its records are in the demo registry seed.
+# (The certificate number uses the company layout the reader checks; a real LLP certificate shows an LLPIN.)
+PATEL_SHAH_ASSOCIATES = Company(
+    name="Patel Shah Associates LLP", gst_legal_name="PATEL SHAH ASSOCIATES LLP", pan="AAAFP6677Q", gstin="24AAAFP6677Q1ZJ",
+    cin="U74900GJ2020LLP234567", incorporated="18/06/2020", address="Office 14, Law Garden Road, Ahmedabad, Gujarat 380006",
+    premises_address="Office 14, Law Garden Road, Ahmedabad, Gujarat 380006",
+    directors={"Tejas Patel": ("BTPPP3344R", "8901 2345 6789", "09/05/1984"), "Reena Shah": ("CRSPS5566S", "9012 3456 7890", "27/11/1987")},
+    kind="llp",
+)
+
 SLOTS = ["cert_inc", "moa", "aoa", "entity_pan", "resolution", "application_form", "gst", "premises_proof"]
+LLP_SLOTS = ["llp_agreement", "cert_inc", "entity_pan", "gst", "resolution", "premises_proof", "application_form"]
 
 
 def slots_for(company: Company) -> list[str]:
-    return SLOTS + [f"{doc}|{person}" for person in company.directors for doc in ("identity_doc", "person_pan")]
+    return (LLP_SLOTS if company.kind == "llp" else SLOTS) + [f"{doc}|{person}" for person in company.directors for doc in ("identity_doc", "person_pan")]
 
 
 def lines_for(company: Company, slot: str) -> list[str]:
@@ -60,7 +72,7 @@ def lines_for(company: Company, slot: str) -> list[str]:
         "business_name": company.name, "business_address": company.address, "phone": "9876500001",
         "email": "accounts@" + "".join(c for c in company.name.lower() if c.isalpha()) + ".example", "people_listed": people,
         "gstin": company.gstin, "legal_name": company.gst_legal_name, "trade_name": company.name, "principal_place": company.address,
-        "registration_date": company.incorporated, "constitution": "Private Limited Company",
+        "registration_date": company.incorporated, "constitution": "Limited Liability Partnership" if company.kind == "llp" else "Private Limited Company",
         "holder_name": company.holder_name or company.name, "address": company.premises_address, "document_date": "10/12/2026",
     }
     if person:

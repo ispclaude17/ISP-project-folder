@@ -96,3 +96,13 @@ insert into registry_registration (key, record_id, name) values
   ('GJ-AMD-2019-1091', 'reg-w13', 'Amin Printers'),
   ('GJ-AMD-2019-1105', 'reg-w15', 'Solanki Traders')
 on conflict (key) do nothing;
+
+-- Made-up records for the Patel Shah Associates LLP demo set (designated partners Tejas Patel and Reena Shah). Not real.
+insert into registry_pan (key, record_id, name) values
+  ('AAAFP6677Q', 'pan-llp-1', 'Patel Shah Associates LLP'),
+  ('BTPPP3344R', 'pan-llp-2', 'Tejas Patel'),
+  ('CRSPS5566S', 'pan-llp-3', 'Reena Shah')
+on conflict (key) do nothing;
+insert into registry_gstin (key, record_id, name, address) values
+  ('24AAAFP6677Q1ZJ', 'gst-llp-1', 'PATEL SHAH ASSOCIATES LLP', 'Office 14, Law Garden Road, Ahmedabad, Gujarat 380006')
+on conflict (key) do nothing;

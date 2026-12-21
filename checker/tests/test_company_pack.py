@@ -6,11 +6,11 @@ from checker.intake import Declared, Pack, Person, assemble
 from checker.intake.demo_reader import LabelledLineModel
 from checker.verification import InMemoryRegistry, RegistryRecord, Settings, verify
 from checker.verification.tiers import tier_of
-from tests.company_packs import JR_ROADLINES, SHAMSON_TRADELINK, Company, company_pack
+from tests.company_packs import JR_ROADLINES, PATEL_SHAH_ASSOCIATES, SHAMSON_TRADELINK, Company, company_pack
 
 
 def declared(company: Company) -> Declared:
-    return Declared("private_limited", company.name, tuple(Person(name, "director") for name in company.directors))
+    return Declared(company.kind, company.name, tuple(Person(name, "designated partner" if company.kind == "llp" else "director") for name in company.directors))
 
 
 def registry_for(company: Company) -> InMemoryRegistry:
@@ -39,3 +39,9 @@ def test_the_risky_company_pack_is_complete_but_high_risk() -> None:
     complete, tier = run(SHAMSON_TRADELINK, InMemoryRegistry([]))
 
     assert complete is True and tier == "high"
+
+
+def test_a_clean_llp_pack_is_complete_and_verified() -> None:
+    complete, tier = run(PATEL_SHAH_ASSOCIATES, registry_for(PATEL_SHAH_ASSOCIATES))
+
+    assert complete is True and tier == "verified"

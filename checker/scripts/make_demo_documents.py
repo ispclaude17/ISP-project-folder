@@ -17,6 +17,9 @@ Sets 4 and 5: Sharma Traders with one partner, Khush Rajde (made-up PAN and Aadh
 Sets 9 and 10: private limited companies (certificate of incorporation, MOA, AOA, board resolution; directors, not partners).
   set-9-jr-roadlines-clean   JR Roadlines Pvt. Ltd., directors Jayesh Rajde and Dhiren Rajde: everything agrees and the registry knows it
   set-10-shamson-tradelink-high-risk   Shamson Tradelink Pvt. Ltd., directors Khush Rajde and Jeet Rajde: not in the registry, documents disagree
+
+Set 11: a limited liability partnership (LLP agreement, designated partners).
+  set-11-patel-shah-llp-clean   Patel Shah Associates LLP, designated partners Tejas Patel and Reena Shah: everything agrees and the registry knows it
 """
 
 import shutil
@@ -70,6 +73,7 @@ def main() -> None:
     write("set-5-khush-rajde-gst-spelling", {"gst": {"SHARMA TRADERS": "SHARMA TRDRS", "Sharma Traders": "Sharma Trdrs"}}, khush_slots(), one_partner=True)
     write_company("set-9-jr-roadlines-clean", company_packs.JR_ROADLINES)
     write_company("set-10-shamson-tradelink-high-risk", company_packs.SHAMSON_TRADELINK)
+    write_company("set-11-patel-shah-llp-clean", company_packs.PATEL_SHAH_ASSOCIATES)
     print(f"Wrote {sum(1 for _ in OUT.rglob('*.pdf'))} made-up PDFs under {OUT}")
 
 

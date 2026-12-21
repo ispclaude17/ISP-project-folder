@@ -22,6 +22,7 @@ LAYOUT: dict[str, tuple[str, list[tuple[str, str]]]] = {
     "cert_inc": ("CERTIFICATE OF INCORPORATION", [("entity_name", "Name of the company"), ("incorporation_number", "Corporate Identity Number"), ("incorporation_date", "Date of incorporation"), ("registered_office", "Registered office")]),
     "moa": ("MEMORANDUM OF ASSOCIATION", [("entity_name", "Name of the company"), ("director_names", "Subscribers"), ("agreement_date", "Date of memorandum")]),
     "aoa": ("ARTICLES OF ASSOCIATION", [("entity_name", "Name of the company"), ("director_names", "Subscribers"), ("agreement_date", "Date of articles")]),
+    "llp_agreement": ("LIMITED LIABILITY PARTNERSHIP AGREEMENT", [("entity_name", "Name of the LLP"), ("director_names", "Designated partners"), ("agreement_date", "Date of agreement")]),
     "resolution": ("BOARD RESOLUTION", [("entity_name", "Name of the company"), ("resolution_date", "Date of resolution"), ("signatory_names", "Authorised signatories")]),
 }
 
