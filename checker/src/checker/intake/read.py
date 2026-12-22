@@ -153,7 +153,8 @@ def _extract_pages(
                 return pages
             return tuple(ocr.read(image) for image in _render_pages(file.content))
         return (ocr.read(file.content),) if ocr is not None else ("",)
-    except Exception:
+    except Exception as e:
+        logger.error("could not extract pages: %s", type(e).__name__)  # the kind only: never file content
         return IntakeError("FILE_CORRUPT_OR_LOCKED", slot)
 
 

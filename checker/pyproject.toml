@@ -3,11 +3,15 @@ name = "checker"
 version = "0.1.0"
 description = "Small-business onboarding checker: Intake agent (made-up data only)"
 requires-python = ">=3.11"
-dependencies = ["pypdf", "pillow", "pypdfium2", "httpx", "anthropic"]
+# Vercel installs from here, so the OCR engine must be listed here or photos and scans cannot be read.
+dependencies = ["pypdf", "pillow", "pypdfium2", "httpx", "anthropic", "rapidocr-onnxruntime", "opencv-python-headless"]
 
 [project.optional-dependencies]
 dev = ["pytest", "mypy", "fpdf2"]
-ocr = ["rapidocr-onnxruntime"]
+
+[tool.uv]
+# RapidOCR asks for the desktop OpenCV, which needs a graphics library servers do not have. The headless one replaces it.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [build-system]
 requires = ["setuptools>=68"]
