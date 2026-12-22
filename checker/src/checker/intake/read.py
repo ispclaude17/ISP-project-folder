@@ -219,7 +219,8 @@ def _read(
         document_type = answer.document_type
     elif answer is None:
         classified_by = "label_only"
-    elif answer.document_type != document_type:
+    # A utility bill is what address proof usually is, so a bill read as one is not the wrong document there.
+    elif answer.document_type != document_type and (document_type, answer.document_type) != ("premises_proof", "utility_bill"):
         return IntakeError("WRONG_DOCUMENT", label)
 
     fields = _build_fields(document_type, answer, pages, tokenised, candidates)
