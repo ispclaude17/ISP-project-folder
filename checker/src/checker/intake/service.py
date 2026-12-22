@@ -258,6 +258,12 @@ def handle_sort(store: Store, model: Model, ocr: OcrEngine | None, case_id: str,
             store.save_upload(case.id, StoredUpload(slot, file_path, placed.file_hash if placed else None, outcome.status, None,
                                                     reading_to_dict(placed) if placed else None))
             out.update(outcome="placed", status=outcome.status, slot=slot)
+            # A sole proprietor's bill is both a business proof and the address proof, so it is filed as both.
+            if slot == "utility_bill" and "premises_proof" in needed:
+                also = pack.adopt(result, "premises_proof")
+                if also.reading is not None:
+                    store.save_upload(case.id, StoredUpload("premises_proof", file_path, also.reading.file_hash, also.status, None,
+                                                            reading_to_dict(also.reading)))
     _, summary = _summary(case, pack.readings())
     return {**out, **summary}
 

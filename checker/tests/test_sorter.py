@@ -6,7 +6,7 @@ from typing import Any
 from checker.intake import IntakeError, ModelResponse, UploadedFile
 from checker.intake.read import read_document
 from checker.intake.demo_reader import LabelledLineModel
-from checker.intake.service import handle_sort
+from checker.intake.service import Case, handle_sort
 from tests import company_packs, factory, packs
 from tests.test_service import FakeStore
 
@@ -158,3 +158,17 @@ def test_a_utility_bill_uploaded_as_address_proof_is_accepted() -> None:
     result = read_document(bill, "premises_proof", model=SaysUtilityBill())
 
     assert not isinstance(result, IntakeError) and result.document_type == "premises_proof"
+
+
+def test_a_sole_proprietors_dropped_electricity_bill_also_counts_as_address_proof() -> None:
+    store = FakeStore(case=Case("case-1", "proprietorship", "Sharma Traders", ({"name": "Asha Sharma", "role": "proprietor"},), (), 1, "asha@sharmatraders.example"))
+
+    class SaysUtilityBill:
+        def read(self, request: Any) -> Any:
+            return ModelResponse("utility_bill", {}, ())
+
+    store.files["case-1/dropped/bill.pdf"] = factory.make_pdf([["UTILITY BILL", f"Address: {packs.ADDRESS}", "Bill date: 10/12/2026"]])
+    out = handle_sort(store, SaysUtilityBill(), None, "case-1", "case-1/dropped/bill.pdf", "bill.pdf")
+
+    assert sorted(u.slot for u in store.uploads) == ["premises_proof", "utility_bill"]
+    assert "Business-premises address proof" not in str(out["missing"])
