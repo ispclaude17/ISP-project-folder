@@ -183,30 +183,23 @@ def test_a_rule_is_not_applied_until_it_is_approved() -> None:
     assert book.current().rules == () and book.current().version == 0
 
 
-def test_a_medium_or_high_risk_rule_needs_a_second_different_analyst() -> None:
+def test_one_analyst_is_enough_even_for_a_riskier_rule() -> None:
     book = Book()
     book.find_suggestions(three_cases() + [run_of("c4", "Iyer Trdrs", "Iyer Traders", btype="llp")], Proposes())
     (pending,) = book.pending()
     assert risk_of(pending) == "medium"
 
-    first = book.approve(pending.id, PRIYA, "Looks right.", three_cases())
-    assert first.status == "pending" and book.current().rules == ()
-    with pytest.raises(RuleError, match="different analyst"):
-        book.approve(pending.id, PRIYA, "Again.", three_cases())
-    done = book.approve(pending.id, DEV, "Agreed.", three_cases())
+    done = book.approve(pending.id, PRIYA, "Looks right.", three_cases())
 
-    assert done.status == "approved" and done.approver == "Priya and Dev"
-    assert [v.number for v in book.versions()] == [1]  # one version: the rule only counts once it is live
+    assert done.status == "approved" and done.approver == "Priya" and [v.number for v in book.versions()] == [1]
 
 
-def test_the_person_whose_case_produced_the_suggestion_can_never_approve_it() -> None:
+def test_the_analyst_whose_case_produced_the_suggestion_may_approve_it() -> None:
     runs = [run_of(f"c{i}", f"B{chr(97 + i)} Trdrs", f"B{chr(97 + i)} Traders", handled=frozenset({"a1"})) for i in range(3)]
     book = Book()
     rid = suggested(book, runs)
 
-    with pytest.raises(RuleError, match="produced the suggestion"):
-        book.approve(rid, PRIYA, "Mine.", runs)
-    assert book.approve(rid, DEV, "Fine.", runs).status == "approved"
+    assert book.approve(rid, PRIYA, "Mine.", runs).status == "approved"
 
 
 def test_only_analysts_can_approve_reject_edit_or_switch_off() -> None:
@@ -294,25 +287,11 @@ def test_the_lifecycle_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.text == ""
 
 
-def test_an_approvers_name_is_kept_whole_even_if_it_contains_the_word_and() -> None:
-    book = Book()
-    book.find_suggestions(three_cases() + [run_of("c4", "Iyer Trdrs", "Iyer Traders", btype="llp")], Proposes())
-    (pending,) = book.pending()
-    odd = Analyst("a7", "dev and ops", "analyst")
-
-    book.approve(pending.id, odd, "first", three_cases())
-    done = book.approve(pending.id, PRIYA, "second", three_cases())
-
-    assert done.approver_names == ("dev and ops", "Priya") and done.approver == "dev and ops and Priya"
-
-
-def test_the_analyst_who_drafted_a_rule_cannot_approve_it_and_ids_do_not_repeat_after_a_gap() -> None:
+def test_the_analyst_who_drafted_a_rule_may_approve_it_and_ids_do_not_repeat_after_a_gap() -> None:
     book = Book()
     mine = book.draft(PRIYA, "abbreviation", "trdrs", "traders", "name", "partnership", "Hand written.")
 
-    with pytest.raises(RuleError, match="produced the suggestion"):
-        book.approve(mine.id, PRIYA, "Own rule.", [])
-    book.reject(mine.id, DEV, "Not wanted.")
+    assert book.approve(mine.id, PRIYA, "Own rule.", []).status == "approved"
     assert book.draft(DEV, "abbreviation", "x", "y", "name", None, "next").id == "R-2"
 
 

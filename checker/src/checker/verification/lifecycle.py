@@ -265,7 +265,7 @@ class RuleBook:
         if type_ not in RULE_TYPES:
             raise RuleError("That rule type is not on the list.")
         rule = Rule(self._next_id(), type_, normalise(find), normalise(replace), field_kind, business_type, approver="", status="pending",
-                    source_analysts=frozenset({who.id}))  # the drafter is a source: they cannot approve their own rule
+                    source_analysts=frozenset({who.id}))
         self._add(rule)
         return rule
 
@@ -277,21 +277,14 @@ class RuleBook:
             raise RuleError("Only a pending rule can be approved.")
         if not why.strip():
             raise RuleError("A reason is required.")
-        if who.id in rule.source_analysts:
-            raise RuleError("The analyst whose case produced the suggestion cannot approve it.")
-        if who.id in rule.approver_ids:
-            raise RuleError("A second, different analyst must approve this rule.")
         for other in self._s.rules.values():
             if other.status == "approved" and conflict_between(rule, other):
                 raise RuleError(f"This rule would conflict with {other.id}.")
         report = self.preview(rule_id, runs)
         if report.blocked:
             raise RuleError("The replay is blocked: " + " ".join(report.reasons))
-        ids, names = rule.approver_ids + (who.id,), rule.approver_names + (who.name,)
-        needed = 1 if risk_of(rule) == "low" else 2
-        if len(ids) < needed:
-            return self._put(dataclasses.replace(rule, approver_ids=ids, approver_names=names, approver=" and ".join(names)))
-        done = self._put(dataclasses.replace(rule, status="approved", approver_ids=ids, approver_names=names, approver=" and ".join(names)))
+        # One analyst is enough, whatever the risk (ADR 0012).
+        done = self._put(dataclasses.replace(rule, status="approved", approver_ids=(who.id,), approver_names=(who.name,), approver=who.name))
         self._version("approve", done, who, why)
         return done
 

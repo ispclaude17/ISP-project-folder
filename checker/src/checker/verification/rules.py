@@ -26,8 +26,8 @@ class Rule:
     status: str = "approved"  # "pending" | "approved" | "off" | "rejected"
     reason: str = ""  # why it was rejected
     cases: int = 0  # different cases that showed the difference (suggestions only)
-    source_analysts: frozenset[str] = frozenset()  # analysts whose cases produced the suggestion: they may never approve it
-    approver_ids: tuple[str, ...] = ()  # who has approved so far
+    source_analysts: frozenset[str] = frozenset()  # analysts whose cases produced the suggestion, kept for the record
+    approver_ids: tuple[str, ...] = ()  # who approved
     approver_names: tuple[str, ...] = ()  # their display names, in order; `approver` is these joined for display
 
     @property

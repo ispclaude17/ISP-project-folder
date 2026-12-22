@@ -43,7 +43,7 @@ export function RuleScreens() {
         {pending.map((r) => (
           <button key={r.id} onClick={() => review(r)} className={`w-full text-left border px-4 py-3 mb-2 flex justify-between gap-3 hover:bg-[#F4F3F3] ${open === r.id ? 'border-[#191919]' : 'border-gray-200'}`}>
             <span><span className="font-mono text-[13px]">{r.id}</span> <b className="font-mono">{r.find_text}</b> = <b className="font-mono">{r.replace_text}</b>
-              <span className="block text-xs text-[#191919]/60">{r.type.replace('_', ' ')} · {SCOPE(r)} · seen in {r.cases} cases{r.approver_ids.length > 0 && ` · approved once by ${r.approver}, needs a second analyst`}</span></span>
+              <span className="block text-xs text-[#191919]/60">{r.type.replace('_', ' ')} · {SCOPE(r)} · seen in {r.cases} cases</span></span>
             <span className={`text-[11px] px-2 py-0.5 h-fit ${RISK_CLASS[riskOf(r)]}`}>{riskOf(r)} risk</span>
           </button>
         ))}
@@ -51,7 +51,7 @@ export function RuleScreens() {
 
       {sel && <section className="border border-gray-200 p-5">
         <h2 className="font-serif text-2xl tracking-tight">Review {sel.id}</h2>
-        <p className="text-sm mt-1"><b className="font-mono">{sel.find_text}</b> = <b className="font-mono">{sel.replace_text}</b> · {SCOPE(sel)} · {riskOf(sel)} risk{riskOf(sel) !== 'low' && ' (a second, different analyst must also approve)'}</p>
+        <p className="text-sm mt-1"><b className="font-mono">{sel.find_text}</b> = <b className="font-mono">{sel.replace_text}</b> · {SCOPE(sel)} · {riskOf(sel)} risk</p>
         {!replay && <p className="text-sm text-[#191919]/60 mt-3">Replaying over stored Runs…</p>}
         {replay && <div className="mt-3 text-sm">
           <p><b>{replay.moved.length}</b> stored check{replay.moved.length === 1 ? '' : 's'} would move from needs review to verified.
