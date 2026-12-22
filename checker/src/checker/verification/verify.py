@@ -289,7 +289,10 @@ def _declared_people(spec: dict[str, Any], declared: Declared, found: list[tuple
     missing = [n for n, sc in best.items() if sc < settings.name_review]
     why = "Every declared person is listed." if status == "verified" else (
         "A declared person is not listed in the documents." if missing else "A declared person's name is close, not identical.")
-    return _result(spec, spec["label"], spec["id"], status, why, values={_slot(r): v for r, _, v in found}, similarity=low,
+    by_document: dict[str, list[str]] = {}
+    for r, _, v in found:  # a document lists several people: keep them all, not just the last
+        by_document.setdefault(_slot(r), []).append(v)
+    return _result(spec, spec["label"], spec["id"], status, why, values={k: "; ".join(v) for k, v in by_document.items()}, similarity=low,
                    citations=tuple(_cite(r, k) for r, k, _ in found))
 
 

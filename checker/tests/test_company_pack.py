@@ -45,3 +45,14 @@ def test_a_clean_llp_pack_is_complete_and_verified() -> None:
     complete, tier = run(PATEL_SHAH_ASSOCIATES, registry_for(PATEL_SHAH_ASSOCIATES))
 
     assert complete is True and tier == "verified"
+
+
+def test_the_people_check_shows_every_name_a_document_lists() -> None:
+    pack = Pack(model=LabelledLineModel())
+    for slot, file in company_pack(PATEL_SHAH_ASSOCIATES).items():
+        pack.upload(file, slot)
+    record = assemble(declared(PATEL_SHAH_ASSOCIATES), pack.readings())
+    result = verify(declared(PATEL_SHAH_ASSOCIATES), pack.readings(), as_of=date(2026, 12, 21), registry=registry_for(PATEL_SHAH_ASSOCIATES), settings=Settings(), record=record)
+
+    (check,) = [c for c in result.checks if c.id == "declared_people_agree"]
+    assert check.values["llp_agreement"] == "Tejas Patel; Reena Shah"
