@@ -13,6 +13,7 @@ from checker.verification.heuristic_proposer import HeuristicProposer
 
 @pytest.fixture(autouse=True)
 def settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service")
@@ -36,6 +37,16 @@ def test_an_empty_key_counts_as_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_with_a_key_the_real_models_are_used(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-a-real-key")
+
+    deps = deps_from_env()
+
+    assert isinstance(deps.model, AnthropicModel) and isinstance(deps.flagger, AnthropicFlagger) and isinstance(deps.letter_words, AnthropicWords)
+    assert isinstance(rules_deps_from_env().proposer, AnthropicProposer) and isinstance(decide_deps_from_env().words(), AnthropicWords)
+
+
+def test_with_only_a_gemini_key_every_model_step_uses_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "g-test-not-a-real-key")
 
     deps = deps_from_env()
 

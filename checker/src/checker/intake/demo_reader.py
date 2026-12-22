@@ -1,4 +1,4 @@
-"""A built-in reader for OUR made-up document layout, used when no Anthropic key is set (the demo and the keyless live backend).
+"""A built-in reader for OUR made-up document layout, used when no model key is set (the demo and the keyless live backend).
 
 It is not a language model. It recognises a document by its printed title line and reads `Label: value` lines. It understands only the
 made-up PDFs in `checker/demo/documents`; a real document, a differently laid out one, or a photo whose text does not match will not be

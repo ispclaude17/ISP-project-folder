@@ -10,7 +10,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from ..intake.anthropic_model import CallCounter, InMemoryCounter, MissingApiKey
+from ..intake.llm import client_from_env
+from ..intake.anthropic_model import CallCounter, InMemoryCounter
 from ..intake.model import DailyCapReached
 from .anthropic_flagger import DEFAULT_MODEL, TIMEOUT_SECONDS
 from .lifecycle import ProposalRequest, ProposedRule
@@ -49,13 +50,9 @@ class AnthropicProposer:
 
     @classmethod
     def from_env(cls, counter: CallCounter | None = None) -> "AnthropicProposer":
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        if not key:
-            raise MissingApiKey("ANTHROPIC_API_KEY is not set")
-        import anthropic
-
+        client, default_model = client_from_env()
         return cls(
-            anthropic.Anthropic(api_key=key), model=os.environ.get("VERIFICATION_MODEL", DEFAULT_MODEL), counter=counter,
+            client, model=os.environ.get("VERIFICATION_MODEL", default_model), counter=counter,
             daily_limit=int(os.environ.get("VERIFICATION_SUGGESTION_DAILY_CAP", DEFAULT_DAILY_CAP)),
         )
 

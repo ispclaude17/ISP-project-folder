@@ -12,7 +12,7 @@ const steps = [
 const tools: [string, string][] = [
   ['Checks written as code', 'PAN and GSTIN format, the GSTIN check digit, the GSTIN containing the PAN, state code, PAN holder type, company identity number format, licence and ID expiry, name and address similarity.'],
   ['Registry look-ups', 'PAN, GSTIN and registration numbers are looked up in a register. A number that is not found, or a name that does not match, is a finding.'],
-  ['The Claude model', 'Helps read messy scans, suggests rule changes for an analyst to accept, and words the emails. It only sees data with personal details hidden. If it is switched off, built-in readers and fixed email wording take over.'],
+  ['The AI model', 'Claude or Gemini. Helps read messy scans, suggests rule changes for an analyst to accept, and words the emails. ID numbers are hidden from it. If it is switched off, built-in readers and fixed email wording take over.'],
   ['Five business types', 'Sole proprietorships, partnership firms, LLPs, private limited companies and one-person companies, each with its own list of required documents.'],
 ]
 

@@ -15,6 +15,7 @@ from ..verification.decide_web import DecideDeps
 from ..verification.letters import LetterWords
 from ..verification.letters_web import LettersDeps
 from ..verification.rules_web import RulesDeps
+from .llm import has_key
 from .service import ServiceError, Store, handle_sort, handle_status, handle_submit, handle_upload
 
 
@@ -76,11 +77,6 @@ def run(action: str, authorization: str | None, raw_body: bytes, deps: Deps) -> 
         return 429, {"error": "The reader has reached its limit for today. Please try again tomorrow."}
 
 
-def _has_key() -> bool:
-    """True when an Anthropic key is set. Without one the backend uses the built-in reader (made-up documents only) and fixed wording."""
-    return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
-
-
 def deps_from_env() -> Deps:
     """Wire the real thing. Keys come from the environment only (set in the Vercel project, never in a file)."""
     import httpx
@@ -101,7 +97,7 @@ def deps_from_env() -> Deps:
     down = {s.strip() for s in os.environ.get("VERIFICATION_DEMO_DOWN_SOURCE", "").split(",") if s.strip()}
     if down:  # demo switch: show source_unavailable live
         registry = DownRegistry(registry, down)
-    live = _has_key()
+    live = has_key()
     return Deps(
         verify=lambda jwt: verify_user(url, anon, jwt, client=http),
         store_for=lambda jwt: SupabaseStore(url, anon, service, jwt, client=http),
@@ -130,7 +126,7 @@ def rules_deps_from_env() -> RulesDeps:
         analyst_for=lambda token: analyst_for(url, anon, service, token, http),
         book=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)),
         stored_runs=lambda: load_stored_runs(url, service, http),
-        proposer=(AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")) if _has_key()
+        proposer=(AnthropicProposer.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")) if has_key()
                   else HeuristicProposer()),
     )
 
@@ -148,7 +144,7 @@ def decide_deps_from_env() -> DecideDeps:
     from .supabase_store import SupabaseCounter
 
     return DecideDeps(analyst_for=lambda token: analyst_for(url, anon, service, token, http), store=lambda: SupabaseDecisions(url, service, http),
-                      words=lambda: AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")) if _has_key() else None)
+                      words=lambda: AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")) if has_key() else None)
 
 
 def letters_deps_from_env() -> LettersDeps:

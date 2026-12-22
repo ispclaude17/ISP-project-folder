@@ -10,7 +10,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from ..intake.anthropic_model import CallCounter, InMemoryCounter, MissingApiKey
+from ..intake.llm import client_from_env
+from ..intake.anthropic_model import CallCounter, InMemoryCounter
 from ..intake.model import DailyCapReached
 from .anthropic_flagger import DEFAULT_MODEL, TIMEOUT_SECONDS
 from .letters import Wording
@@ -43,12 +44,8 @@ class AnthropicWords:
 
     @classmethod
     def from_env(cls, counter: CallCounter | None = None) -> "AnthropicWords":
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        if not key:
-            raise MissingApiKey("ANTHROPIC_API_KEY is not set")
-        import anthropic
-
-        return cls(anthropic.Anthropic(api_key=key), model=os.environ.get("LETTER_MODEL", DEFAULT_MODEL), counter=counter,
+        client, default_model = client_from_env()
+        return cls(client, model=os.environ.get("LETTER_MODEL", default_model), counter=counter,
                    daily_limit=int(os.environ.get("LETTER_DAILY_CALL_CAP", DEFAULT_DAILY_CAP)))
 
     def word(self, outcome: str) -> Wording:

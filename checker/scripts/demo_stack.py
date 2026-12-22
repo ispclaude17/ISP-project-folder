@@ -4,7 +4,7 @@
 
 Starts a real Postgres (pgserver) with the project's SQL, a local stand-in for the Supabase web interface (port 54321) and the
 two agents' API (port 8787). Documents are read by the scripted reader the tests use, which understands our made-up layout
-(see checker/demo/documents), not by a language model. Set ANTHROPIC_API_KEY to use the real reader and suggestion model instead.
+(see checker/demo/documents), not by a language model. Set ANTHROPIC_API_KEY or GEMINI_API_KEY to use the real reader and suggestion model instead.
 Everything is wiped each time it starts. Made-up data and demo accounts only.
 """
 
@@ -23,6 +23,7 @@ import psycopg
 from checker.intake.model import Model
 from checker.intake.ocr import OcrEngine
 from checker.intake.web import Deps
+from checker.intake.llm import has_key
 from checker.verification.heuristic_proposer import HeuristicProposer
 from checker.verification.lifecycle import RuleBook, RuleProposer
 from checker.verification.decide_web import DecideDeps
@@ -49,7 +50,7 @@ def agent_deps(url: str) -> tuple[Deps, RulesDeps, DecideDeps, LettersDeps]:
 
     anon, service = ls.ANON_KEY, ls.SERVICE_KEY
     http = httpx.Client(timeout=30)
-    live = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    live = has_key()
     sys.path.insert(0, str(ROOT))
     from checker.intake.demo_reader import LabelledLineModel  # the scripted reader for our made-up layout
 
@@ -128,7 +129,7 @@ def main() -> None:
         threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Local Supabase stand-in  {url}\nAgents' API              http://localhost:{API_PORT}")
     print(f"Emails: sent to a local mail sink on port {sink.port}; each one is saved as a file in {data / 'mail'} (nothing leaves this computer)")
-    print("Reader:", "Anthropic model" if os.environ.get("ANTHROPIC_API_KEY") else "scripted reader for the made-up layout (no key)")
+    print("Reader:", "language model" if has_key() else "scripted reader for the made-up layout (no key)")
     print("\nDemo logins (this computer only), password demo-pass-1:")
     print("  customer site : applicant@demo.test   (or sign up with any email)")
     print("  operator site : analyst@demo.test, analyst2@demo.test (can act on rules), viewer@demo.test (read only)")

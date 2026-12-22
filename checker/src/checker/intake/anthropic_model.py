@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from .llm import MissingApiKey as MissingApiKey, client_from_env
 from .model import DailyCapReached, ModelRequest, ModelResponse, TextProposal
 
 DEFAULT_MODEL = "claude-haiku-5-5"
@@ -26,10 +27,6 @@ Rules, with no exceptions:
 
 class ModelError(Exception):
     """The model could not give a usable answer. The document is then passed on with model-dependent fields empty."""
-
-
-class MissingApiKey(RuntimeError):
-    pass
 
 
 class CallCounter(Protocol):
@@ -96,14 +93,10 @@ class AnthropicModel:
 
     @classmethod
     def from_env(cls, counter: CallCounter | None = None) -> "AnthropicModel":
-        key = os.environ.get("ANTHROPIC_API_KEY")
-        if not key:
-            raise MissingApiKey("ANTHROPIC_API_KEY is not set")
-        import anthropic
-
+        client, default_model = client_from_env()
         return cls(
-            anthropic.Anthropic(api_key=key),
-            model=os.environ.get("INTAKE_MODEL", DEFAULT_MODEL),
+            client,
+            model=os.environ.get("INTAKE_MODEL", default_model),
             counter=counter,
             daily_limit=int(os.environ.get("INTAKE_DAILY_CALL_CAP", DEFAULT_DAILY_CAP)),
         )
