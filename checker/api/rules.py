@@ -3,9 +3,14 @@
 All the logic is in checker.verification.rules_web.
 """
 
+import sys
+from pathlib import Path
 import json
 from urllib.parse import parse_qs, urlparse
 from http.server import BaseHTTPRequestHandler
+
+# Vercel does not install this project's own package once the bundle is large, so load it from the files shipped with the function.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from checker.intake.cors import send_cors
 from checker.intake.web import rules_deps_from_env
