@@ -71,8 +71,7 @@ function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api
   const add = async (files: FileList | File[]) => {
     const fresh: Dropped[] = Array.from(files).map((file, i) => ({ id: Date.now() + i, file, state: 'reading' }))
     setItems((list) => [...fresh, ...list])
-    const queue = [...fresh]  // a few at a time, so each request stays short
-    await Promise.all(Array.from({ length: 3 }, async () => { for (let d = queue.shift(); d; d = queue.shift()) await sortOne(d) }))
+    for (const d of fresh) await sortOne(d)  // one at a time: the AI service limits how many files it takes per minute
   }
   const place = async (d: Dropped, slot: string) => {
     change(d.id, { state: 'reading', message: undefined })
@@ -117,7 +116,7 @@ function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api
               {(d.state === 'error' || d.state === 'failed') && d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
               {d.state === 'unsorted' && (
                 <div className="mt-2">
-                  <p className="text-xs text-[#191919]/70">{d.suggested ? `This looks like a document for ${d.suggested}, but the name is not spelled exactly as you listed it. Is it theirs?` : d.type ? 'We recognised the document but could not tell whose it is. Choose where it belongs.' : 'We could not tell what this is. If it is one of the documents below, choose it; otherwise try a clearer copy.'}</p>
+                  <p className="text-xs text-[#191919]/70">{d.suggested ? `This looks like a document for ${d.suggested}, but the name is not spelled exactly as you listed it. Is it theirs?` : d.type ? 'We recognised the document but could not tell whose it is. Choose where it belongs.' : 'We could not read this one. The reader may be busy: wait a minute and drop it again, or try a clearer copy.'}</p>
                   {d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <select className={`${field} max-w-xs`} value={choice[d.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.id]: e.target.value })}>

@@ -229,6 +229,10 @@ def handle_sort(store: Store, model: Model, ocr: OcrEngine | None, case_id: str,
     elif isinstance(result, Unclassified):
         _save_unplaced(store, case, file_path, result.file_hash, "unsorted")
     else:
+        # An electricity bill can be read as a plain "utility bill"; where the business needs address proof, that is what it is.
+        needed = {document for spec in _specs(_declared(case)) for slot in spec.documents for document in [slot.partition("|")[0]]}
+        if result.document_type == "utility_bill" and "utility_bill" not in needed and "premises_proof" in needed:
+            result = dataclasses.replace(result, document_type="premises_proof")
         out["document_type"] = result.document_type
         allowed: dict[str, list[str]] = _catalog()["document_allowed_types"]
         slot: str | None = result.document_type

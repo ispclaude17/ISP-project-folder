@@ -3,7 +3,7 @@
 import random
 from typing import Any
 
-from checker.intake import UploadedFile
+from checker.intake import ModelResponse, UploadedFile
 from checker.intake.demo_reader import LabelledLineModel
 from checker.intake.service import handle_sort
 from tests import company_packs, factory, packs
@@ -132,3 +132,17 @@ def test_a_file_the_reader_cannot_classify_cannot_be_forced_into_a_slot() -> Non
     out = pick(FakeStore(), "gst", pdf(["Registration certificate scanned badly", "Legal name: SHARMA TRADERS"]))
 
     assert out["status"] == "error" and out["error"]["code"] == "WRONG_DOCUMENT"
+
+
+def test_an_electricity_bill_read_as_a_utility_bill_counts_as_the_address_proof() -> None:
+    lines = ["UTILITY BILL", "Holder name: Sharma Traders", f"Address: {packs.ADDRESS}", "Bill date: 10/12/2026"]
+    store = FakeStore()
+    store.files["case-1/dropped/bill.pdf"] = factory.make_pdf([lines])
+
+    class SaysUtilityBill:
+        def read(self, request: Any) -> Any:
+            return ModelResponse("utility_bill", {}, ())
+
+    out = handle_sort(store, SaysUtilityBill(), None, "case-1", "case-1/dropped/bill.pdf", "bill.pdf")
+
+    assert (out["outcome"], out["slot"]) == ("placed", "premises_proof")

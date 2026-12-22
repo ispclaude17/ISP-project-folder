@@ -12,6 +12,7 @@ import httpx
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 RETRY_WAIT = 2.0  # seconds; the free tier answers 429 or 503 when it is busy
+MAX_WAIT = 8.0
 CALL_BUDGET = 25.0  # seconds for one call with its retry: the reader tries twice and the function is killed at 60
 MIN_OUTPUT_TOKENS = 4096  # Gemini counts its thinking against the output limit
 _BLOCKED = {"SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"}
@@ -44,9 +45,11 @@ class GeminiClient:
         }
         deadline = self._clock() + min(timeout, CALL_BUDGET)
         response = self._post(model, body, deadline)
-        if response.status_code in (429, 503) and deadline - self._clock() > 2 * RETRY_WAIT:
-            self._sleep(RETRY_WAIT)
+        wait = RETRY_WAIT
+        while response.status_code in (429, 503) and wait <= MAX_WAIT and deadline - self._clock() > wait + RETRY_WAIT:
+            self._sleep(wait)
             response = self._post(model, body, deadline)
+            wait *= 2
         response.raise_for_status()
         data = response.json()
         candidate = (data.get("candidates") or [{}])[0]
