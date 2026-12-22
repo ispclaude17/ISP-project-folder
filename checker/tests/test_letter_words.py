@@ -178,3 +178,10 @@ def test_without_a_key_it_refuses_to_start_and_never_names_one(monkeypatch: pyte
     with pytest.raises(MissingApiKey) as caught:
         AnthropicWords.from_env()
     assert "sk-" not in str(caught.value)
+
+
+def test_a_one_word_operator_note_does_not_throw_away_the_wording() -> None:
+    wording = Wording("We are pleased to tell you that your application has been approved.", "Thank you for choosing us.")
+
+    assert check_wording(wording, "approve", "Patel Shah Associates LLP", "Approved") == []
+    assert "the reason" in check_wording(wording, "approve", "Patel Shah Associates LLP", "your application has been approved")

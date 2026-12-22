@@ -142,7 +142,8 @@ def check_wording(w: Wording, outcome: str, business: str, reason: str) -> list[
     if business.strip() and business.strip().lower() in low:
         bad.add("the business name")
     r = reason.strip().lower()
-    if r and (r[:25] in low):
+    # A one or two word note such as "Approved" is ordinary English that a good opening uses anyway, so only a phrase counts.
+    if len(r.split()) >= 3 and r[:25] in low:
         bad.add("the reason")
     if re.search(_CONTRADICTS.get(outcome, "$^"), low):
         bad.add("contradicts the outcome")
