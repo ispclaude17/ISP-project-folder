@@ -4,7 +4,7 @@ import os
 from typing import Any
 
 CLAUDE_MODEL = "claude-haiku-5-5"
-GEMINI_MODEL = "gemini-4-hydrogen"  # on Gemini's free tier
+GEMINI_MODEL = "gemini-3.5-flash-lite"  # on Gemini's free tier
 
 
 class MissingApiKey(RuntimeError):
