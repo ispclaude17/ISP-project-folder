@@ -93,3 +93,20 @@ def test_the_key_decides_the_provider_and_claude_wins_when_both_are_set(monkeypa
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-a-real-key")
     client, model = client_from_env()
     assert not isinstance(client, GeminiClient) and model.startswith("claude-")
+
+
+def test_one_call_never_waits_longer_than_its_budget() -> None:
+    now = [0.0]
+    limits: list[float] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        limits.append(request.extensions["timeout"]["read"])
+        now[0] += 24.0  # a very slow "busy" answer
+        return httpx.Response(503)
+
+    client = GeminiClient("test-key", http=httpx.Client(transport=httpx.MockTransport(handle)), sleep=lambda _: None, clock=lambda: now[0])
+
+    with pytest.raises(ModelError):
+        AnthropicModel(client).read(REQUEST)
+
+    assert limits == [25.0]  # no retry once the time is used up

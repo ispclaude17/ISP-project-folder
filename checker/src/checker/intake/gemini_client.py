@@ -11,15 +11,23 @@ from typing import Any
 import httpx
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-RETRY_WAITS = (2.0, 6.0)  # seconds; the free tier answers 429 when several files arrive at once
+RETRY_WAIT = 2.0  # seconds; the free tier answers 429 or 503 when it is busy
+CALL_BUDGET = 25.0  # seconds for one call with its retry: the reader tries twice and the function is killed at 60
 MIN_OUTPUT_TOKENS = 4096  # Gemini counts its thinking against the output limit
 _BLOCKED = {"SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"}
 
 
 class GeminiClient:
-    def __init__(self, api_key: str, http: httpx.Client | None = None, sleep: Callable[[float], None] = time.sleep) -> None:
-        self._key, self._http, self._sleep = api_key, http or httpx.Client(), sleep
+    def __init__(
+        self, api_key: str, http: httpx.Client | None = None, sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._key, self._http, self._sleep, self._clock = api_key, http or httpx.Client(), sleep, clock
         self.messages = self
+
+    def _post(self, model: str, body: dict[str, Any], deadline: float) -> httpx.Response:
+        left = max(deadline - self._clock(), 1.0)
+        return self._http.post(URL.format(model=model), json=body, headers={"x-goog-api-key": self._key}, timeout=left)
 
     def create(
         self, *, model: str, max_tokens: int, system: str, messages: list[dict[str, str]], tools: list[dict[str, Any]],
@@ -34,11 +42,11 @@ class GeminiClient:
             "toolConfig": {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [tool_choice["name"]]}},
             "generationConfig": {"maxOutputTokens": max(max_tokens, MIN_OUTPUT_TOKENS)},
         }
-        for wait in (*RETRY_WAITS, None):
-            response = self._http.post(URL.format(model=model), json=body, headers={"x-goog-api-key": self._key}, timeout=timeout)
-            if wait is None or response.status_code not in (429, 503):
-                break
-            self._sleep(wait)
+        deadline = self._clock() + min(timeout, CALL_BUDGET)
+        response = self._post(model, body, deadline)
+        if response.status_code in (429, 503) and deadline - self._clock() > 2 * RETRY_WAIT:
+            self._sleep(RETRY_WAIT)
+            response = self._post(model, body, deadline)
         response.raise_for_status()
         data = response.json()
         candidate = (data.get("candidates") or [{}])[0]
