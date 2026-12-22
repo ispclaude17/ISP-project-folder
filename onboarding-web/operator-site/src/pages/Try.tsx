@@ -298,7 +298,7 @@ export default function Workspace({ user, startOn = 'open' }: { user: AuthUser |
       <div className="flex gap-2 mb-4">
         {(['open', 'closed', 'rules'] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize transition-all duration-200 ${tab === t ? 'bg-[#191919] text-white' : 'bg-[#F4F3F3] hover:bg-[#eaeaea]'}`}>
-            {t === 'rules' ? 'Rules' : `${t} (${SAMPLES.filter((a) => (t === 'open' ? !closedOf(a) : !!closedOf(a))).length})`}
+            {t}
           </button>
         ))}
       </div>
