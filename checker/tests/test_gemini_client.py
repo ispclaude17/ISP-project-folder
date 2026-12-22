@@ -110,3 +110,32 @@ def test_one_call_never_waits_longer_than_its_budget() -> None:
         AnthropicModel(client).read(REQUEST)
 
     assert limits == [25.0]  # no retry once the time is used up
+
+
+@pytest.mark.parametrize("refusal", [
+    httpx.Response(429),
+    httpx.Response(400, json={"error": {"details": [{"reason": "API_KEY_INVALID"}]}}),
+])
+def test_a_used_up_or_bad_key_hands_over_to_the_next_one(refusal: httpx.Response) -> None:
+    used: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        used.append(request.headers["x-goog-api-key"])
+        return refusal if used[-1] == "first" else called("record_reading", ANSWER)
+
+    client = GeminiClient(["first", "second"], http=httpx.Client(transport=httpx.MockTransport(handle)), sleep=lambda _: None)
+
+    assert AnthropicModel(client).read(REQUEST).document_type == "gst"
+    assert AnthropicModel(client).read(REQUEST).document_type == "gst"
+    assert used == ["first", "second", "second"]  # the key that worked is tried first next time
+
+
+def test_extra_keys_are_read_from_numbered_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "a")
+    monkeypatch.setenv("GEMINI_API_KEY_3", "c")
+
+    client, _ = client_from_env()
+
+    assert client._keys == ["a", "c"]

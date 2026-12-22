@@ -15,8 +15,13 @@ def _key(name: str) -> str:
     return os.environ.get(name, "").strip()
 
 
+def _gemini_keys() -> list[str]:
+    """One key, plus optional spares that take over when it is used up. Limits are per Google project, so each needs its own."""
+    return [k for k in map(_key, ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3")) if k]
+
+
 def has_key() -> bool:
-    return bool(_key("ANTHROPIC_API_KEY") or _key("GEMINI_API_KEY"))
+    return bool(_key("ANTHROPIC_API_KEY") or _gemini_keys())
 
 
 def client_from_env() -> tuple[Any, str]:
@@ -25,8 +30,8 @@ def client_from_env() -> tuple[Any, str]:
         import anthropic
 
         return anthropic.Anthropic(api_key=_key("ANTHROPIC_API_KEY")), CLAUDE_MODEL
-    if _key("GEMINI_API_KEY"):
+    if _gemini_keys():
         from .gemini_client import GeminiClient
 
-        return GeminiClient(_key("GEMINI_API_KEY")), GEMINI_MODEL
+        return GeminiClient(_gemini_keys()), GEMINI_MODEL
     raise MissingApiKey("neither ANTHROPIC_API_KEY nor GEMINI_API_KEY is set")
