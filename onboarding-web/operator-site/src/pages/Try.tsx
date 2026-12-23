@@ -34,9 +34,9 @@ function Fields({ a }: { a: Application }) {
     <dl className="text-sm divide-y divide-gray-200 border border-gray-200">
       {rows.map(([k, v, src], i) => (
         <div key={i} className="grid grid-cols-6 gap-3 px-4 py-2.5">
-          <dt className="col-span-2 text-[#191919]/50">{k}</dt>
+          <dt className="col-span-2 text-[#0E1B2C]/50">{k}</dt>
           <dd className="col-span-3 font-mono text-[13px] break-words">{v}</dd>
-          <dd className="col-span-1 text-xs text-[#191919]/40 text-right">{src}</dd>
+          <dd className="col-span-1 text-xs text-[#0E1B2C]/40 text-right">{src}</dd>
         </div>
       ))}
     </dl>
@@ -61,9 +61,9 @@ function Uploads({ id }: { id: string }) {
               {!up ? <p className="mt-2 text-xs text-red-700">Missing</p> : up.preview ? (
                 <button onClick={() => setBig(up.preview!)} className="mt-2 block w-full"><img src={up.preview} alt={label} className="w-full h-28 object-cover border border-gray-200" /></button>
               ) : (
-                <div className="mt-2 h-28 bg-[#F4F3F3] flex items-center justify-center text-xs text-[#191919]/50">PDF</div>
+                <div className="mt-2 h-28 bg-[#ECE8DD] flex items-center justify-center text-xs text-[#0E1B2C]/50">PDF</div>
               )}
-              {up && <p className="mt-2 text-xs text-[#191919]/50 break-all">{up.name} {up.size && `· ${up.size}`}</p>}
+              {up && <p className="mt-2 text-xs text-[#0E1B2C]/50 break-all">{up.name} {up.size && `· ${up.size}`}</p>}
             </div>
           )
         })}
@@ -80,9 +80,9 @@ function Results({ results }: { results: CheckResult[] }) {
         <li key={r.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
           <div className="sm:w-44 shrink-0">
             <p className="text-sm font-medium">{r.title}</p>
-            <p className="text-xs text-[#191919]/40">{r.source}</p>
+            <p className="text-xs text-[#0E1B2C]/40">{r.source}</p>
           </div>
-          <p className="flex-1 text-sm text-[#191919]/70">{r.detail}</p>
+          <p className="flex-1 text-sm text-[#0E1B2C]/70">{r.detail}</p>
           <StatusPill s={r.status} />
         </li>
       ))}
@@ -106,12 +106,12 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
   return (
     <Page>
       <div className="pt-28 sm:pt-32">
-        <button onClick={onBack} className="text-sm text-[#191919]/60 hover:text-[#191919] transition-colors duration-200">← Back to queue</button>
+        <button onClick={onBack} className="text-sm text-[#0E1B2C]/60 hover:text-[#0E1B2C] transition-colors duration-200">← Back to queue</button>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
             <Label>{app.ref}</Label>
             <h1 className="mt-2 font-serif text-3xl sm:text-4xl tracking-tight leading-tight">{app.businessName}</h1>
-            <p className="mt-2 text-sm text-[#191919]/60">Submitted {app.submitted} · Branch officer {app.officer} · Run 1</p>
+            <p className="mt-2 text-sm text-[#0E1B2C]/60">Submitted {app.submitted} · Branch officer {app.officer} · Run 1</p>
           </div>
           <StatusPill s={overall(results)} />
         </div>
@@ -126,8 +126,8 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
         </div>
         <div>
           <Label>Case summary</Label>
-          <Card className="mt-3 text-sm text-[#191919]/80 flex flex-wrap gap-x-10 gap-y-2">
-            <span>Risk tier <strong className="text-[#191919]">{tier(overall(results))}</strong></span>
+          <Card className="mt-3 text-sm text-[#0E1B2C]/80 flex flex-wrap gap-x-10 gap-y-2">
+            <span>Risk tier <strong className="text-[#0E1B2C]">{tier(overall(results))}</strong></span>
             <span>{flags.length} item{flags.length === 1 ? '' : 's'} flagged</span>
             <span>Sources: application form, PAN card, GST certificate, trade licence, registry</span>
           </Card>
@@ -136,10 +136,10 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
         {closed ? (
           <div>
             <Label>Decision on record</Label>
-            <Card className="mt-3 text-sm text-[#191919]/80 leading-relaxed">
+            <Card className="mt-3 text-sm text-[#0E1B2C]/80 leading-relaxed">
               <p className="font-medium">{DEC_LABEL[closed.decision]}</p>
               <p className="mt-2">{closed.reason}</p>
-              <p className="mt-3 text-xs text-[#191919]/40">Signed off by {closed.by} · {closed.at} · letter queued for the applicant</p>
+              <p className="mt-3 text-xs text-[#0E1B2C]/40">Signed off by {closed.by} · {closed.at} · letter queued for the applicant</p>
             </Card>
           </div>
         ) : (
@@ -152,20 +152,20 @@ function CaseView({ app, user, saved, onSave, onBack }: { app: Application; user
                   {flags.map((f) => (
                     <label key={f.id} className="flex items-center gap-3 text-sm cursor-pointer">
                       <input type="checkbox" checked={!!acked[f.id]} onChange={(e) => setAcked({ ...acked, [f.id]: e.target.checked })} />
-                      <span>{f.title}: <span className="text-[#191919]/60">{f.status === 'failed' ? 'failed' : 'needs review'}</span></span>
+                      <span>{f.title}: <span className="text-[#0E1B2C]/60">{f.status === 'failed' ? 'failed' : 'needs review'}</span></span>
                     </label>
                   ))}
                 </div>
               )}
               <div className="flex flex-wrap gap-2">
                 {(Object.keys(DEC_LABEL) as Decision[]).map((d) => (
-                  <button key={d} onClick={() => setDecision(d)} className={`px-4 py-2 text-sm transition-all duration-200 ${decision === d ? 'bg-[#191919] text-white' : 'bg-[#F4F3F3] hover:bg-[#eaeaea]'}`}>{DEC_LABEL[d]}</button>
+                  <button key={d} onClick={() => setDecision(d)} className={`px-4 py-2 text-sm transition-all duration-200 ${decision === d ? 'bg-[#0E1B2C] text-white' : 'bg-[#ECE8DD] hover:bg-[#E2DDCF]'}`}>{DEC_LABEL[d]}</button>
                 ))}
               </div>
-              <textarea className="border border-gray-200 p-3 text-sm min-h-[72px] focus:outline-none focus:border-[#191919]" placeholder="Reason for the decision" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <textarea className="border border-gray-200 p-3 text-sm min-h-[72px] focus:outline-none focus:border-[#0E1B2C]" placeholder="Reason for the decision" value={reason} onChange={(e) => setReason(e.target.value)} />
               <div className="flex items-center gap-4">
                 <button className={`px-6 py-3 ${btn}`} disabled={!can} onClick={() => onSave({ decision: decision as Decision, reason, by: who, at: fmt() })}>Sign off</button>
-                {!can && <span className="text-xs text-[#191919]/50">Sign-off unlocks after every flag is acknowledged, a decision is chosen and a reason is written.</span>}
+                {!can && <span className="text-xs text-[#0E1B2C]/50">Sign-off unlocks after every flag is acknowledged, a decision is chosen and a reason is written.</span>}
               </div>
             </Card>
           </div>
@@ -188,16 +188,16 @@ function VerificationRun({ run, decisions, onChanged, onBack }: { run: RunRow; d
   return (
     <Page>
       <div className="pt-28 sm:pt-32">
-        <button onClick={onBack} className="text-sm text-[#191919]/60 hover:text-[#191919] transition-colors duration-200">← Back to queue</button>
+        <button onClick={onBack} className="text-sm text-[#0E1B2C]/60 hover:text-[#0E1B2C] transition-colors duration-200">← Back to queue</button>
         <Label>Verification result · Run {run.run} · attempt {run.attempt} · as of {run.as_of}</Label>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl tracking-tight leading-tight">{run.business_name}</h1>
-        <p className="mt-2 text-sm text-[#191919]/60">{run.business_type.replace('_', ' ')} · {run.contact_email ? <>contact <a className="underline" href={`mailto:${run.contact_email}`}>{run.contact_email}</a> · </> : null} checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
+        <p className="mt-2 text-sm text-[#0E1B2C]/60">{run.business_type.replace('_', ' ')} · {run.contact_email ? <>contact <a className="underline" href={`mailto:${run.contact_email}`}>{run.contact_email}</a> · </> : null} checked {new Date(run.created_at).toLocaleString('en-GB')}</p>
       </div>
       <DecisionPanel caseId={run.case_id} run={run.run} tier={run.tier ?? 'medium'} reasons={run.tier_reasons ?? []}
         decision={decisions[decisions.length - 1]} history={decisions} onDone={onChanged} />
       <LettersList caseId={run.case_id} refresh={decisions.length} />
       <div className="mt-6 text-sm">
-        <p className="text-[#191919]/70">{modelStepText(run.model_step)} Rule set version {run.rule_set_version ?? 0}.</p>
+        <p className="text-[#0E1B2C]/70">{modelStepText(run.model_step)} Rule set version {run.rule_set_version ?? 0}.</p>
         {(run.flags ?? []).length > 0 && <div className="mt-3 border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-[10px] uppercase tracking-widest text-amber-800">Flags from Intake, unchanged</p>
           {run.flags.map((f, i) => <p key={i} className="mt-1"><span className="font-mono text-[13px]">{f.code}</span> · {f.subject}{f.documents?.length ? ` (${f.documents.map(colLabel).join(', ')})` : ''}</p>)}
@@ -205,7 +205,7 @@ function VerificationRun({ run, decisions, onChanged, onBack }: { run: RunRow; d
       </div>
       <div className="mt-6">
         {err && <p className="text-sm text-red-700">{err}</p>}
-        {!checks && !err && <p className="text-sm text-[#191919]/60">Loading…</p>}
+        {!checks && !err && <p className="text-sm text-[#0E1B2C]/60">Loading…</p>}
         {checks && <VerificationEvidence checks={checks} />}
       </div>
     </Page>
@@ -225,26 +225,26 @@ function VerificationQueue({ runs, decisionOf, closed, filter, setFilter, onOpen
   return (
     <div className="mb-8">
       <h2 className="font-serif text-2xl tracking-tight mb-1">{closed ? 'Decided applications' : 'Applications waiting'}</h2>
-      <p className="text-sm text-[#191919]/60 mb-3">{closed ? 'Decisions made by the agent and by operators. An automatic decision can be reopened.' : 'Verified applications are approved by the agent and low risk ones decided by it; medium and high risk wait here for an operator.'}</p>
+      <p className="text-sm text-[#0E1B2C]/60 mb-3">{closed ? 'Decisions made by the agent and by operators. An automatic decision can be reopened.' : 'Verified applications are approved by the agent and low risk ones decided by it; medium and high risk wait here for an operator.'}</p>
       <div className="flex flex-wrap gap-2 mb-3">
-        <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-sm border ${filter === 'all' ? 'bg-[#191919] text-white border-[#191919]' : 'border-gray-300'}`}>All ({inTab.length})</button>
-        {TIERS.map((t) => <button key={t} onClick={() => setFilter(t)} className={`px-3 py-1.5 text-sm border ${filter === t ? 'bg-[#191919] text-white border-[#191919]' : 'border-gray-300'}`}>{TIER_TEXT[t]} ({count(t)})</button>)}
+        <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-sm border ${filter === 'all' ? 'bg-[#0E1B2C] text-white border-[#0E1B2C]' : 'border-gray-300'}`}>All ({inTab.length})</button>
+        {TIERS.map((t) => <button key={t} onClick={() => setFilter(t)} className={`px-3 py-1.5 text-sm border ${filter === t ? 'bg-[#0E1B2C] text-white border-[#0E1B2C]' : 'border-gray-300'}`}>{TIER_TEXT[t]} ({count(t)})</button>)}
       </div>
       <div className="border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
-          <thead className="bg-[#F4F3F3] text-left text-[11px] uppercase tracking-wider text-[#191919]/50">
+          <thead className="bg-[#ECE8DD] text-left text-[11px] uppercase tracking-wider text-[#0E1B2C]/50">
             <tr><th className="px-4 py-3 font-medium">Run</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Checked</th><th className="px-4 py-3 font-medium">Tier</th><th className="px-4 py-3 font-medium">{closed ? 'Decision' : 'Who decides'}</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
-            {rows.length === 0 && <tr><td colSpan={5} className="px-4 py-4 text-[#191919]/50">Nothing here.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} className="px-4 py-4 text-[#0E1B2C]/50">Nothing here.</td></tr>}
             {rows.map((r) => {
               const d = decisionOf(r)
               const t = r.tier ?? 'medium'
               return (
-                <tr key={r.id} onClick={() => onOpen(r.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
+                <tr key={r.id} onClick={() => onOpen(r.id)} className="hover:bg-[#ECE8DD]/60 cursor-pointer transition-colors duration-200">
                   <td className="px-4 py-3 font-mono text-[13px]">RUN-{r.run}</td>
                   <td className="px-4 py-3 font-medium">{r.business_name}</td>
-                  <td className="px-4 py-3 text-[#191919]/60">{r.as_of}</td>
+                  <td className="px-4 py-3 text-[#0E1B2C]/60">{r.as_of}</td>
                   <td className="px-4 py-3"><TierPill t={t} /></td>
                   <td className="px-4 py-3">{d ? `${DECISION_TEXT[d.decision]} · ${d.decided_by}${d.auto ? ' (automatic)' : ''}` : (t === 'verified' || t === 'low') ? 'Agent (pending)' : 'Operator'}</td>
                 </tr>
@@ -297,7 +297,7 @@ export default function Workspace({ user, startOn = 'open' }: { user: AuthUser |
       <PageHead label="Workspace" title="Case queue" intro="Open a case to see the evidence, acknowledge each flag, and decide. The checks are already done when you open it." />
       <div className="flex gap-2 mb-4">
         {(['open', 'closed', 'rules'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize transition-all duration-200 ${tab === t ? 'bg-[#191919] text-white' : 'bg-[#F4F3F3] hover:bg-[#eaeaea]'}`}>
+          <button key={t} onClick={() => setTab(t)} className={`px-4 py-2 text-sm capitalize transition-all duration-200 ${tab === t ? 'bg-[#0E1B2C] text-white' : 'bg-[#ECE8DD] hover:bg-[#E2DDCF]'}`}>
             {t}
           </button>
         ))}
@@ -306,23 +306,23 @@ export default function Workspace({ user, startOn = 'open' }: { user: AuthUser |
       {tab !== 'rules' && <VerificationQueue runs={runs} decisionOf={decisionOf} closed={tab === 'closed'} filter={tierFilter} setFilter={setTierFilter} onOpen={(id) => setOpen(RUN_PREFIX + id)} />}
       {tab !== 'rules' && <div className="border border-gray-200 overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
-          <thead className="bg-[#F4F3F3] text-left text-[11px] uppercase tracking-wider text-[#191919]/50">
+          <thead className="bg-[#ECE8DD] text-left text-[11px] uppercase tracking-wider text-[#0E1B2C]/50">
             <tr><th className="px-4 py-3 font-medium">Case</th><th className="px-4 py-3 font-medium">Applicant</th><th className="px-4 py-3 font-medium">Submitted</th><th className="px-4 py-3 font-medium">Officer</th><th className="px-4 py-3 font-medium">{tab === 'open' ? 'Check result' : 'Decision'}</th></tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
             {list.map((a) => {
               const c = closedOf(a)
               return (
-                <tr key={a.id} onClick={() => setOpen(a.id)} className="hover:bg-[#F4F3F3]/60 cursor-pointer transition-colors duration-200">
+                <tr key={a.id} onClick={() => setOpen(a.id)} className="hover:bg-[#ECE8DD]/60 cursor-pointer transition-colors duration-200">
                   <td className="px-4 py-3 font-mono text-[13px]">{a.ref}</td>
                   <td className="px-4 py-3 font-medium">{a.businessName}</td>
-                  <td className="px-4 py-3 text-[#191919]/60">{a.submitted}</td>
-                  <td className="px-4 py-3 text-[#191919]/60">{a.officer}</td>
+                  <td className="px-4 py-3 text-[#0E1B2C]/60">{a.submitted}</td>
+                  <td className="px-4 py-3 text-[#0E1B2C]/60">{a.officer}</td>
                   <td className="px-4 py-3">{c ? DEC_LABEL[c.decision] : <StatusPill s={overall(runChecks(a, aliases))} />}</td>
                 </tr>
               )
             })}
-            {list.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-[#191919]/50">Nothing here.</td></tr>}
+            {list.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-[#0E1B2C]/50">Nothing here.</td></tr>}
           </tbody>
         </table>
       </div>}

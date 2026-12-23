@@ -1,5 +1,4 @@
 import { FormEvent, useEffect, useState } from 'react'
-import BoomerangVideoBg from '../BoomerangVideoBg'
 import { DENIED, AuthUser, passwordLoginAllowed, signInWithGoogle, signInWithPassword } from '../lib/auth'
 import { STAFF_EMAILS } from '../staff'
 import { btn, Label } from '../ui'
@@ -33,24 +32,23 @@ export default function Login({ user }: { user: AuthUser | null }) {
     if (r.error) return setMsg(r.error)
     window.location.hash = '#/try'
   }
-  const field = 'w-full border border-gray-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#191919]'
+  const field = 'w-full border border-gray-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:border-[#0E1B2C]'
 
   return (
     <section className="relative flex items-center justify-center overflow-hidden min-h-screen px-4">
-      <BoomerangVideoBg />
-      <div className="relative z-10 w-full max-w-sm bg-white/90 backdrop-blur-sm border border-gray-200 shadow-sm p-6 sm:p-8">
+      <div className="relative z-10 w-full max-w-sm bg-white border border-gray-200 shadow-sm p-6 sm:p-8">
         <Label>Log in</Label>
         <h1 className="mt-3 font-serif text-3xl tracking-tight leading-tight">{user ? 'You are logged in' : 'Operators log in with Google'}</h1>
         {user ? (
-          <p className="mt-4 text-sm text-[#191919]/70">Signed in as {user.email}. <a className="underline" href="#/try">Continue</a>.</p>
+          <p className="mt-4 text-sm text-[#0E1B2C]/70">Signed in as {user.email}. <a className="underline" href="#/try">Continue</a>.</p>
         ) : (
           <div className="mt-5 grid gap-3">
-            <button type="button" onClick={google} disabled={busy} className="flex items-center justify-center gap-3 border border-gray-300 bg-white py-3 text-sm font-medium hover:bg-[#F4F3F3] transition-colors duration-200 disabled:opacity-60">
+            <button type="button" onClick={google} disabled={busy} className="flex items-center justify-center gap-3 border border-gray-300 bg-white py-3 text-sm font-medium hover:bg-[#ECE8DD] transition-colors duration-200 disabled:opacity-60">
               {GOOGLE_G}{busy ? 'Please wait...' : 'Continue with Google'}
             </button>
             {passwordLoginAllowed && (
               <form onSubmit={demoSubmit} className="grid gap-3 border-t border-gray-200 pt-3">
-                <p className="text-xs text-[#191919]/50">Local demo only: the stand-in has no Google.</p>
+                <p className="text-xs text-[#0E1B2C]/50">Local demo only: the stand-in has no Google.</p>
                 <input className={field} type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 <input className={field} type="password" required placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 <button className={`py-3 ${btn}`} disabled={busy}>Log in</button>
@@ -59,7 +57,7 @@ export default function Login({ user }: { user: AuthUser | null }) {
             {msg && <p className="text-sm text-red-700">{msg}</p>}
           </div>
         )}
-        <p className="mt-5 text-xs text-[#191919]/40">Operator access is limited to authorised staff.{STAFF_EMAILS.length === 0 && ' No staff emails have been added yet.'}</p>
+        <p className="mt-5 text-xs text-[#0E1B2C]/40">Operator access is limited to authorised staff.{STAFF_EMAILS.length === 0 && ' No staff emails have been added yet.'}</p>
       </div>
     </section>
   )
