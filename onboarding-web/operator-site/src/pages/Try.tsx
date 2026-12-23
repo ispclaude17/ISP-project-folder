@@ -269,7 +269,7 @@ export default function Workspace({ user, startOn = 'open' }: { user: AuthUser |
   const [decisions, setDecisions] = useState<DecisionRow[]>([])
   const [tierFilter, setTierFilter] = useState<Tier | 'all'>('all')
   const [version, setVersion] = useState(0)
-  useEffect(() => { if (user) { listRuns().then(setRuns); loadRunDecisions().then(setDecisions) } }, [user, open, version])
+  useEffect(() => { if (user) { listRuns().then(setRuns); loadRunDecisions().then(setDecisions) } }, [user, open, version, tab])
   const now = currentDecisions(decisions)
   const decisionOf = (r: RunRow) => now[`${r.case_id}:${r.run}`]
 

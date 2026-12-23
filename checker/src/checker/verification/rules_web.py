@@ -17,6 +17,7 @@ class RulesDeps:
     book: Callable[[], RuleBook]
     stored_runs: Callable[[], list[StoredRun]]
     proposer: RuleProposer
+    recheck: Callable[[], dict[str, Any]] = lambda: {"checked": 0, "approved": [], "left": 0}  # waiting applications (ADR 0013)
 
 
 def _replay(r: Replay) -> dict[str, Any]:
@@ -31,7 +32,7 @@ def run_rules(action: str, authorization: str | None, raw_body: bytes, deps: Rul
         if not authorization or not authorization.startswith("Bearer "):
             raise ServiceError("please sign in", 401)
         who = deps.analyst_for(authorization.removeprefix("Bearer "))
-        if action not in {"suggest", "preview", "approve", "reject", "edit", "switch_off"}:
+        if action not in {"suggest", "preview", "approve", "reject", "edit", "switch_off", "recheck"}:
             raise ServiceError("not found", 404)
         if who.role != "analyst":
             raise ServiceError("only an analyst can change rules", 403)
@@ -41,6 +42,8 @@ def run_rules(action: str, authorization: str | None, raw_body: bytes, deps: Rul
             raise ServiceError("the request body must be JSON") from None
         if not isinstance(body, dict):
             raise ServiceError("the request body must be JSON")
+        if action == "recheck":
+            return 200, deps.recheck()
         book = deps.book()
         if action == "suggest":
             book.find_suggestions(deps.stored_runs(), deps.proposer)

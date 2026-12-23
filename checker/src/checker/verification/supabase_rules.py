@@ -111,3 +111,16 @@ def load_stored_runs(url: str, service_key: str, client: httpx.Client) -> list[S
                   tuple(by_run.get(r["id"], [])))
         for r in runs
     ]
+
+
+def load_waiting_runs(url: str, service_key: str, client: httpx.Client) -> list[tuple[int, StoredRun]]:
+    """The latest attempt of each case's current run, with its run number. Whether it is decided is checked later."""
+    headers = key_headers(service_key)
+    base = url.rstrip("/") + "/rest/v1"
+    current = {c["id"]: c["run"] for c in _all(client, f"{base}/intake_cases?select=id,run", headers)}
+    latest: dict[str, dict[str, Any]] = {}
+    for r in _all(client, f"{base}/verification_runs?select=id,case_id,run,attempt", headers):
+        if r["run"] == current.get(r["case_id"]) and r["attempt"] > latest.get(r["case_id"], {}).get("attempt", 0):
+            latest[r["case_id"]] = r
+    stored = {s.run_id: s for s in load_stored_runs(url, service_key, client)}
+    return [(int(r["run"]), stored[r["id"]]) for r in latest.values() if r["id"] in stored]

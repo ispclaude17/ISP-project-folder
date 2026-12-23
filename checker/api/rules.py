@@ -1,4 +1,4 @@
-"""Vercel function: POST /api/rules?action=suggest|preview|approve|reject|edit|switch_off. Staff analysts only.
+"""Vercel function: POST /api/rules?action=suggest|preview|approve|reject|edit|switch_off|recheck. Staff analysts only.
 
 All the logic is in checker.verification.rules_web.
 """

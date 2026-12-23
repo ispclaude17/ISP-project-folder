@@ -3,6 +3,7 @@
 import dataclasses
 import logging
 import os
+import time
 import re
 from collections.abc import Callable
 from datetime import date
@@ -15,12 +16,13 @@ from .explain import describe_flag
 from .model import Model
 from .models import ApplicationRecord, Declared, NotApplicable, Person, Reading
 from ..verification import Registry, Settings, VerificationResult, verify
-from ..verification.decisions import DecisionStore, auto_decide
+from ..verification.decisions import Decision, DecisionStore, auto_decide, would_approve
 from ..verification.letters import LetterSettings, LetterStore, LetterWords, issue_letter
 from ..verification.mail import backend_from_env
 from ..verification.model import VerificationModel
 from ..verification.tiers import Tier, tier_of
 from ..verification.matching import normalise, similarity
+from ..verification.lifecycle import StoredRun, replay
 from ..verification.rules import RuleSet
 from .ocr import OcrEngine
 from .pack import Pack
@@ -322,13 +324,56 @@ def handle_submit(
     except Exception as err:
         logger.error("DECISION_FAILED %s", type(err).__name__)
         return {"status": "handed_over", "run": case.run}
-    if decision is not None:  # the applicant is told (ADR 0010); a failure here never undoes the Decision
-        try:
-            letter_settings = LetterSettings.from_env(os.environ)
-            issue_letter(store, case.id, decision, letter_settings, backend_from_env(os.environ, letter_settings), words)
-        except Exception as err:
-            logger.error("LETTER_FAILED %s", type(err).__name__)
+    if decision is not None:
+        _tell(store, case.id, decision, words)
     return {"status": "handed_over", "run": case.run}
+
+
+def _tell(store: Store, case_id: str, decision: Decision, words: LetterWords | None) -> None:
+    """The applicant is told (ADR 0010); a failure here never undoes the Decision."""
+    try:
+        letter_settings = LetterSettings.from_env(os.environ)
+        issue_letter(store, case_id, decision, letter_settings, backend_from_env(os.environ, letter_settings), words)
+    except Exception as err:
+        logger.error("LETTER_FAILED %s", type(err).__name__)
+
+
+def recheck_waiting(
+    store: Store, waiting: list[tuple[int, StoredRun]], registry: Registry, model: VerificationModel | None, rules: RuleSet,
+    words: LetterWords | None = None, today: Callable[[], date] = date.today, budget: float = 25.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Check again the undecided applications the approved rules would change, and approve those now clean (ADR 0013).
+
+    It never rejects and never asks for documents. It stops starting new ones after `budget` seconds (the function is
+    killed at 60) and says how many are left; calling it again picks them up.
+    """
+    settings = Settings.from_env(os.environ)
+    started, checked, left, approved = clock(), 0, 0, []
+    for run, stored in waiting:
+        if not replay(rules, [stored], settings).moved:
+            continue
+        case = store.get_case(stored.case_id)
+        if case is None or case.run != run or not store.handed_over(case.id, run) or any(d.decision.run == run for d in store.decisions(case.id)):
+            continue
+        if clock() - started >= budget:
+            left += 1
+            continue
+        try:
+            current, _ = _current(store.list_uploads(case.id))
+            record, _ = _summary(case, current)
+            _, result, tier = _verify_and_store(store, case, current, record, registry, today, model, rules)
+            checked += 1
+            if not would_approve(result, tier, settings):
+                continue
+            decision = auto_decide(store, case.id, run, result, tier, settings)
+        except Exception as err:
+            logger.error("RECHECK_FAILED %s", type(err).__name__)
+            continue
+        if decision is not None:
+            approved.append(case.business_name)
+            _tell(store, case.id, decision, words)
+    return {"checked": checked, "approved": approved, "left": left}
 
 
 def handle_recheck(

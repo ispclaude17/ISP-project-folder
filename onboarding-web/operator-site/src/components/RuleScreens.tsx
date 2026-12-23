@@ -16,10 +16,28 @@ export function RuleScreens() {
   const [offWhy, setOffWhy] = useState<Record<string, string>>({})
   const reload = () => loadRules().then(setData).catch((e) => setMsg(e.message))
   useEffect(() => { reload() }, [])
+  const [rechecked, setRechecked] = useState('')
+
+  // The server stops before its time limit and says how many are left, so ask until there are none.
+  const recheck = async () => {
+    setRechecked('Re-checking waiting applications…')
+    const approved: string[] = []
+    let out = { checked: 0, approved: [] as string[], left: 0 }, checked = 0
+    do {
+      out = await rulesCall<typeof out>('recheck')
+      checked += out.checked
+      approved.push(...out.approved)
+    } while (out.left > 0 && out.checked > 0)
+    setRechecked(`${checked} waiting application${checked === 1 ? '' : 's'} re-checked, ${approved.length} approved${approved.length ? `: ${approved.join(', ')}` : ''}.${out.left ? ` ${out.left} still to check.` : ''}`)
+  }
+  const recheckNow = async () => {
+    setBusy(true); setMsg('')
+    try { await recheck() } catch (e) { setRechecked(''); setMsg((e as Error).message) } finally { setBusy(false) }
+  }
 
   const act = async (action: string, body: Record<string, unknown> = {}) => {
     setBusy(true); setMsg('')
-    try { await rulesCall(action, body); setOpen(null); setReplay(null); setWhy(''); await reload() } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
+    try { await rulesCall(action, body); setOpen(null); setReplay(null); setWhy(''); await reload(); if (action === 'approve') await recheck() } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
   }
   const review = async (r: RuleRow) => {
     setOpen(r.id); setReplay(null); setMsg('')
@@ -33,6 +51,7 @@ export function RuleScreens() {
   return (
     <div className="space-y-10">
       {msg && <p className="text-sm text-red-700">{msg}</p>}
+      {rechecked && <p className="text-sm text-emerald-800">{rechecked}</p>}
       <section>
         <div className="flex justify-between items-end mb-2">
           <h2 className="font-serif text-2xl tracking-tight">Suggestions inbox</h2>
@@ -70,8 +89,11 @@ export function RuleScreens() {
       </section>}
 
       <section>
-        <h2 className="font-serif text-2xl tracking-tight mb-2">Approved rule library</h2>
-        <p className="text-sm text-[#191919]/60 mb-3">An approved rule is applied only by code, only to name and address comparison. Switching one off affects future Runs only; old results never change.</p>
+        <div className="flex justify-between items-end mb-2">
+          <h2 className="font-serif text-2xl tracking-tight">Approved rule library</h2>
+          {library.some((r) => r.status === 'approved') && <button disabled={busy} onClick={recheckNow} className="px-4 py-2 text-sm border border-gray-300 disabled:opacity-40">Re-check waiting applications</button>}
+        </div>
+        <p className="text-sm text-[#191919]/60 mb-3">An approved rule is applied only by code, only to name and address comparison. Approving one re-checks waiting applications and approves those that are now clean. Switching one off affects later checks only; old results never change.</p>
         {library.length === 0 && <p className="text-sm text-[#191919]/50">No approved rules yet.</p>}
         {library.map((r) => (
           <div key={r.id} className="border border-gray-200 px-4 py-3 mb-2 flex justify-between gap-3 items-center">

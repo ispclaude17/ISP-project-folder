@@ -302,3 +302,13 @@ class SupabaseRegistry:
             return None
         r = rows[0]
         return RegistryRecord(source, r["key"], r["record_id"], r["name"], r.get("address"))
+
+
+class ServiceStore(SupabaseStore):
+    """A SupabaseStore with no applicant behind it, for re-checking waiting applications on an analyst's action."""
+
+    def __init__(self, url: str, service_key: str, client: httpx.Client | None = None) -> None:
+        super().__init__(url, "", service_key, "", client)
+
+    def _as_user(self) -> dict[str, str]:
+        return self._as_service()

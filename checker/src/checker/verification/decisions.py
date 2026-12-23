@@ -66,6 +66,15 @@ MORE_NAME = "Please provide a document that shows the exact spelling of the busi
 MORE_ADDRESS = "Please provide a document that shows the full business address, such as a recent utility bill or a signed rent agreement."
 
 
+def _close_enough(c: CheckResult, settings: Settings) -> bool:
+    floor = settings.address_closeness_floor if "address" in c.id else settings.closeness_floor
+    return c.similarity is not None and c.similarity >= floor
+
+
+def would_approve(result: VerificationResult, tier: Tier, settings: Settings) -> bool:
+    return tier.name == "verified" or (tier.name == "low" and all(_close_enough(c, settings) for c in result.checks if c.status == "needs_review"))
+
+
 def auto_decide(store: DecisionStore, case_id: str, run: int, result: VerificationResult, tier: Tier, settings: Settings) -> Decision | None:
     """The agent's decision for this Run, or None when an operator must decide. It never rejects."""
     if tier.name not in ("verified", "low") or _final(store, case_id):
@@ -80,13 +89,9 @@ def _auto(store: DecisionStore, case_id: str, run: int, result: VerificationResu
     if tier.name == "verified":
         return _record(store, case_id, Decision("approve", AGENT, True, "verified", "Every check was verified.", run))
     soft = [c for c in result.checks if c.status == "needs_review"]
-    def close_enough(c: CheckResult) -> bool:
-        floor = settings.address_closeness_floor if "address" in c.id else settings.closeness_floor
-        return c.similarity is not None and c.similarity >= floor
-
-    if all(close_enough(c) for c in soft):
+    if would_approve(result, tier, settings):
         return _record(store, case_id, Decision("approve", AGENT, True, "low", "Only small spelling differences, all close enough to accept.", run))
-    address = any("address" in c.id for c in soft if not close_enough(c))
+    address = any("address" in c.id for c in soft if not _close_enough(c, settings))
     return _record(store, case_id, Decision("more", AGENT, True, "low", MORE_ADDRESS if address else MORE_NAME, run))
 
 

@@ -117,12 +117,25 @@ def rules_deps_from_env() -> RulesDeps:
     from ..verification.anthropic_proposer import AnthropicProposer
     from ..verification.heuristic_proposer import HeuristicProposer
     from ..verification.lifecycle import RuleBook
-    from ..verification.supabase_rules import SupabaseRuleRepo, analyst_for, load_stored_runs
-    from .supabase_store import SupabaseCounter
+    from ..verification.anthropic_flagger import AnthropicFlagger
+    from ..verification.anthropic_words import AnthropicWords
+    from ..verification.supabase_rules import SupabaseRuleRepo, analyst_for, load_stored_runs, load_waiting_runs
+    from .service import recheck_waiting
+    from .supabase_store import ServiceStore, SupabaseCounter, SupabaseRegistry
 
     url, anon, service = os.environ["SUPABASE_URL"], os.environ["SUPABASE_ANON_KEY"], os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     http = httpx.Client(timeout=30)
+    def recheck() -> dict[str, Any]:
+        live = has_key()
+        return recheck_waiting(
+            ServiceStore(url, service, http), load_waiting_runs(url, service, http), SupabaseRegistry(url, service, client=http),
+            AnthropicFlagger.from_env(counter=SupabaseCounter(url, service, client=http, rpc="verification_take_call")) if live else None,
+            RuleBook(SupabaseRuleRepo(url, service, client=http)).current(),
+            AnthropicWords.from_env(counter=SupabaseCounter(url, service, client=http, rpc="letter_take_call")) if live else None,
+        )
+
     return RulesDeps(
+        recheck=recheck,
         analyst_for=lambda token: analyst_for(url, anon, service, token, http),
         book=lambda: RuleBook(SupabaseRuleRepo(url, service, client=http)),
         stored_runs=lambda: load_stored_runs(url, service, http),
