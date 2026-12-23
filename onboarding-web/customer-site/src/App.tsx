@@ -13,7 +13,7 @@ export default function App() {
   const route = useRoute()
   const user = useAuth()
   return (
-    <div className="min-h-screen bg-white overflow-x-hidden">
+    <div className="min-h-screen bg-white overflow-x-clip">
       <Nav route={route} user={user} />
       {route === 'home' && <Home />}
       {route === 'how' && <How />}

@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react'
 import BoomerangVideoBg from '../BoomerangVideoBg'
+import DocStack from '../DocStack'
 import { btn, Label } from '../ui'
 
 const rows: [string, string, string][] = [
@@ -10,6 +11,7 @@ const rows: [string, string, string][] = [
 
 export default function Home() {
   return (
+    <>
     <section className="relative flex flex-col items-center overflow-hidden h-screen">
       <BoomerangVideoBg />
       <div className="relative z-10 flex flex-col items-center text-center pt-24 sm:pt-26 md:pt-32 px-4 sm:px-6">
@@ -60,5 +62,7 @@ export default function Home() {
         </div>
       </div>
     </section>
+    <DocStack />
+    </>
   )
 }
