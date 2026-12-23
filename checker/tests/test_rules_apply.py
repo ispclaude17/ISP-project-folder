@@ -143,3 +143,17 @@ def test_a_name_conflict_no_rule_explains_stays_for_review_even_when_the_names_a
     result = verify(SHARMA, tuple(clean_readings()), as_of=AS_OF, registry=clean_registry(), record=record, rules=RuleSet(1, (other,)))
 
     assert check(result, "intake_conflict:business_name").status == "needs_review"
+
+
+def test_the_models_second_opinion_cannot_undo_an_approved_rule() -> None:
+    from checker.verification.model import FlagProposal, FlagRequest, FlagResponse
+
+    class FlagsEverything:
+        def flag(self, request: FlagRequest) -> FlagResponse:
+            return FlagResponse(tuple(FlagProposal(r.ref, "Looks odd.") for r in request.rows))
+
+    result = verify(SHARMA, tuple(trdrs()), as_of=AS_OF, registry=clean_registry(), model=FlagsEverything(), rules=RuleSet(1, (ABBREV,)))
+
+    by_rule = [c for c in result.checks if c.applied_rules]
+    assert by_rule and all(c.status == "verified" and c.model_flag is None for c in by_rule)
+    assert any(c.model_flag for c in result.checks)  # it still reviews everything else

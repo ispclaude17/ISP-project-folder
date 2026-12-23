@@ -173,7 +173,9 @@ def _flag_request(checks: tuple[CheckResult, ...]) -> FlagRequest:
             f"c{i + 1}", c.label.partition(" (")[0], c.group, c.tag,
             tuple(tokens.setdefault(normalise(v), f"V{len(tokens) + 1}") for v in c.values.values()), c.similarity,
         )
-        for i, c in enumerate(checks) if c.status == "verified" and c.values
+        # A check that passed under an approved rule is not shown: a person has already judged that difference, and the
+        # model, which is not told about rules, reads the two spellings as a contradiction.
+        for i, c in enumerate(checks) if c.status == "verified" and c.values and not c.applied_rules
     ]
     return FlagRequest(tuple(rows))
 
