@@ -176,6 +176,30 @@ def _date(iso: str) -> str:
     return f"{d.day} {d.strftime('%B %Y')}"
 
 
+# What an approved or rejected applicant is told beyond the outcome. Fixed wording: the model never writes these, and
+# nothing here depends on the application. A request for documents needs none: its reason already says what to do.
+_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "approve": (
+        ("What this means", ("We have accepted your documents and business details, and your application for a business current account is approved.",)),
+        ("What to do next", (
+            "Keep the originals of the documents you uploaded ready, as they may be asked for when the account is opened.",
+            "Tell us before then if your business name, address, partners or directors change.",
+            "Never share a password, PIN or one-time code by email or phone. We will not ask for them.",
+        )),
+    ),
+    "reject": (
+        ("What this means", ("We are not able to open a business current account on the basis of this application.",)),
+        ("What you can do", (
+            "Check that the names, addresses and numbers on your documents are current, match each other and match the official records.",
+            "If something is out of date or wrong, have it corrected by the office that issued it.",
+            "You are welcome to start a new application once that is done.",
+            "If you think we have made a mistake, visit your branch with your original documents.",
+        )),
+    ),
+    "more": (),
+}
+
+
 def compose_letter(d: Decision, business: str, to_email: str, s: LetterSettings, replaces: StoredLetter | None = None,
                    wording: Wording | None = None, wording_note: str | None = None) -> Letter:
     subject = {
@@ -192,18 +216,25 @@ def compose_letter(d: Decision, business: str, to_email: str, s: LetterSettings,
     if wording is not None:  # already checked by `check_wording`; the facts stay in their fixed places below
         opening, closing = wording.opening, wording.closing
     lead = {"approve": "A note from us:", "more": "What we need:", "reject": "The reason:"}[d.decision]
-    link = f"{s.site_url.rstrip('/')}/#/intake" if d.decision == "more" else ""
-    link_line = "Please log in and upload what is asked for here, then hand your application over again: " if link else ""
+    link = f"{s.site_url.rstrip('/')}/#/{'intake' if d.decision == 'more' else 'status'}"
+    link_line = ("Please log in and upload what is asked for here, then hand your application over again: " if d.decision == "more"
+                 else "You can see the status of your application at any time here: ")
+    sections = _SECTIONS[d.decision]
     replaced = f"This replaces our email of {_date(replaces.at)} about this application." if replaces else ""
     fixed = [subject.replace(business, "X"), opening, lead, link_line, replaced, closing, s.footer]
+    fixed += [text for heading, lines in sections for text in (heading, *lines)]
     problems = screen(" ".join(p for p in fixed if p))
     if problems:
         raise LetterRejected("the fixed wording contains internal detail: " + ", ".join(problems))
-    text_parts = [f"Application: {business}", replaced, opening, f"{lead} {d.reason}", f"{link_line}{link}".strip(), closing, "--" if s.footer else "", s.footer]
+    section_text = [heading + ":\n" + "\n".join(f"- {line}" if len(lines) > 1 else line for line in lines) for heading, lines in sections]
+    text_parts = [f"Application: {business}", replaced, opening, f"{lead} {d.reason}", *section_text, f"{link_line}{link}".strip(), closing,
+                  "--" if s.footer else "", s.footer]
     esc = html.escape
+    section_html = [f"<p><b>{esc(heading)}</b></p>" + (f"<ul>{''.join(f'<li>{esc(x)}</li>' for x in lines)}</ul>" if len(lines) > 1 else f"<p>{esc(lines[0])}</p>")
+                    for heading, lines in sections]
     html_parts = [f"<p><b>Application:</b> {esc(business)}</p>", f"<p>{esc(replaced)}</p>" if replaced else "", f"<p>{esc(opening)}</p>",
-                  f"<p><b>{esc(lead)}</b> {esc(d.reason)}</p>",
-                  f'<p>{esc(link_line)}<a href="{esc(link)}">{esc(link)}</a></p>' if link else "", f"<p>{esc(closing)}</p>",
+                  f"<p><b>{esc(lead)}</b> {esc(d.reason)}</p>", *section_html,
+                  f'<p>{esc(link_line)}<a href="{esc(link)}">{esc(link)}</a></p>', f"<p>{esc(closing)}</p>",
                   f"<hr><p><small>{esc(s.footer)}</small></p>" if s.footer else ""]
     return Letter(d.id, d.run, d.decision, to_email, subject, "\n\n".join(p for p in text_parts if p), "\n".join(p for p in html_parts if p),
                   replaces.id if replaces else None, "model" if wording is not None else "template", wording_note)

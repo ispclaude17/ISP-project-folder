@@ -36,9 +36,18 @@ def test_the_body_has_the_business_the_outcome_and_the_reason_word_for_word_and_
     assert letter.to_email == "asha@sharmatraders.example" and letter.outcome == "more" and letter.decision_id == "d2" and letter.run == 1
 
 
-def test_only_a_request_for_documents_links_back_to_the_apply_page() -> None:
+def test_a_request_for_documents_links_to_the_apply_page_and_a_final_outcome_to_the_status_page() -> None:
     assert "https://apply.example/#/intake" in make(MORE).body_text and "https://apply.example/#/intake" in make(MORE).body_html
-    assert "https://apply.example" not in make(APPROVE).body_text and "https://apply.example" not in make(REJECT).body_text
+    for d in (APPROVE, REJECT):
+        assert "https://apply.example/#/status" in make(d).body_text and "#/intake" not in make(d).body_text + make(d).body_html
+
+
+def test_approved_and_rejected_applicants_are_told_what_it_means_and_what_to_do() -> None:
+    approved, rejected = make(APPROVE), make(REJECT)
+
+    assert "What to do next:" in approved.body_text and "<li>Keep the originals" in approved.body_html
+    assert "What you can do:" in rejected.body_text and "start a new application" in rejected.body_text
+    assert "What this means" not in make(MORE).body_text
 
 
 def test_the_reason_is_escaped_in_html_but_unchanged_in_text() -> None:
