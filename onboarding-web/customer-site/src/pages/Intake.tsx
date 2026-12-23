@@ -87,10 +87,10 @@ function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api
   return (
     <Card>
       <Label>Drop all your documents here</Label>
-      <p className="mt-2 text-sm text-[#191919]/70">Upload everything together, in any order. We work out what each file is and file it for you. You can fix anything we got wrong below.</p>
+      <p className="mt-2 text-sm opacity-70">Upload everything together, in any order. We work out what each file is and file it for you. You can fix anything we got wrong below.</p>
       {!locked && (
         <label
-          className={`mt-4 flex flex-col items-center justify-center border border-dashed px-4 py-8 text-sm text-center cursor-pointer ${over ? 'border-[#191919] bg-[#F4F3F3]' : 'border-gray-400'}`}
+          className={`mt-4 flex flex-col items-center justify-center border border-dashed px-4 py-8 text-sm text-center cursor-pointer ${over ? 'border-[#191919] bg-[#ECE8DD]' : 'border-gray-400'}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files) }}
         >
@@ -105,9 +105,9 @@ function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="font-mono text-xs break-all">{d.file.name}</span>
                 <span className="text-xs">
-                  {d.state === 'reading' && <span className="text-[#191919]/60">Reading…</span>}
+                  {d.state === 'reading' && <span className="opacity-60">Reading…</span>}
                   {d.state === 'placed' && <span className="text-emerald-800">✓ Filed as {label(d.slot)}</span>}
-                  {d.state === 'not_needed' && <span className="text-[#191919]/70">Not needed for this kind of business, so left out</span>}
+                  {d.state === 'not_needed' && <span className="opacity-70">Not needed for this kind of business, so left out</span>}
                   {d.state === 'error' && <span className="text-red-800">Could not use this file</span>}
                   {d.state === 'failed' && <span className="text-red-800">Something went wrong</span>}
                   {d.state === 'unsorted' && <span className="text-amber-900">We could not place this one</span>}
@@ -116,7 +116,7 @@ function DropZone({ caseId, sum, onSummary, locked }: { caseId: string; sum: api
               {(d.state === 'error' || d.state === 'failed') && d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
               {d.state === 'unsorted' && (
                 <div className="mt-2">
-                  <p className="text-xs text-[#191919]/70">{d.suggested ? `This looks like a document for ${d.suggested}, but the name is not spelled exactly as you listed it. Is it theirs?` : d.type ? 'We recognised the document but could not tell whose it is. Choose where it belongs.' : 'We could not read this one. The reader may be busy: wait a minute and drop it again, or try a clearer copy.'}</p>
+                  <p className="text-xs opacity-70">{d.suggested ? `This looks like a document for ${d.suggested}, but the name is not spelled exactly as you listed it. Is it theirs?` : d.type ? 'We recognised the document but could not tell whose it is. Choose where it belongs.' : 'We could not read this one. The reader may be busy: wait a minute and drop it again, or try a clearer copy.'}</p>
                   {d.message && <p className="mt-1 text-xs text-red-800">{d.message}</p>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <select className={`${field} max-w-xs`} value={choice[d.id] ?? ''} onChange={(e) => setChoice({ ...choice, [d.id]: e.target.value })}>
@@ -167,14 +167,14 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
     try { const r = await api.submit(c.id); if (r.status === 'handed_over' || r.status === 'already_handed_over') { setDone(true); try { sessionStorage.setItem(LAST_CASE, c.id) } catch { /* the status page still opens */ } window.location.hash = '#/status' } else setSum(r) } catch (e) { setErr((e as Error).message) }
   }
 
-  if (!sum) return <p className="text-sm text-[#191919]/60">{err || 'Loading…'}</p>
+  if (!sum) return <p className="text-sm opacity-60">{err || 'Loading…'}</p>
   return (
     <div className="grid gap-6">
       <div className="flex items-baseline justify-between">
-        <div><Label>{api.BUSINESS_TYPES.find((t) => t[0] === c.business_type)?.[1]}</Label><h2 className="font-serif text-2xl">{c.business_name}</h2>{c.contact_email && <p className="text-xs text-[#191919]/60 mt-1">{c.contact_email}</p>}</div>
+        <div><Label>{api.BUSINESS_TYPES.find((t) => t[0] === c.business_type)?.[1]}</Label><h2 className="font-serif text-2xl">{c.business_name}</h2>{c.contact_email && <p className="text-xs opacity-60 mt-1">{c.contact_email}</p>}</div>
         <button className="text-sm underline" onClick={onBack}>All applications</button>
       </div>
-      {err && <p className="text-sm text-red-700">{err}</p>}
+      {err && <p className="text-sm text-red-300">{err}</p>}
       {sum.decision && (
         <div className={`border px-4 py-3 text-sm ${sum.decision.decision === 'approve' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : sum.decision.decision === 'reject' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
           <b>{sum.decision.decision === 'approve' ? 'Your application is approved.' : sum.decision.decision === 'reject' ? 'Your application was not approved.' : 'We need more documents.'}</b>
@@ -196,11 +196,11 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
         const slot = pick[r.id] ?? r.slots[0]
         const mine = na.find((n) => n.requirement_id === r.id)
         return (
-          <Card key={r.id} className={met || waived ? 'bg-[#F4F3F3]' : ''}>
+          <Card key={r.id} className={met || waived ? '!bg-[#DCD8CB]' : ''}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] uppercase tracking-wider border border-gray-300 px-2 py-0.5">{r.tag === 'RBI' ? 'RBI requirement' : 'Bank practice'}</span>
               <span className="font-medium text-sm">{r.label}</span>
-              <span className="text-xs text-[#191919]/60">{met ? '✓ received' : waived ? 'marked not applicable' : r.needs > 1 ? `need ${r.needs} of these` : 'missing'}</span>
+              <span className="text-xs opacity-60">{met ? '✓ received' : waived ? 'marked not applicable' : r.needs > 1 ? `need ${r.needs} of these` : 'missing'}</span>
             </div>
             {r.slots.length > 1 && (
               <select className={`${field} mt-3 max-w-sm`} value={slot} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}>
@@ -210,11 +210,11 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
             {!done && slot && (
               <label className="mt-3 block text-sm">
                 <input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy !== ''} onChange={(e) => { send(slot, e.target.files?.[0]); e.target.value = '' }} />
-                {busy === slot && <span className="ml-2 text-[#191919]/60">Reading…</span>}
+                {busy === slot && <span className="ml-2 opacity-60">Reading…</span>}
               </label>
             )}
             {!done && r.waivers.length > 0 && !met && (
-              <label className="mt-3 block text-xs text-[#191919]/70">Does not apply?{' '}
+              <label className="mt-3 block text-xs opacity-70">Does not apply?{' '}
                 <select value={mine?.reason ?? ''} onChange={(e) => declare(r, e.target.value)} className="border border-gray-300 px-2 py-1">
                   <option value="">No, I will upload it</option>
                   {r.waivers.map((w) => <option key={w.code} value={w.code}>{w.text}</option>)}
@@ -228,7 +228,7 @@ function CaseView({ c, onBack }: { c: api.CaseRow; onBack: () => void }) {
       {done ? <Banner>{sum.decision ? 'Handed over.' : 'Handed over. Your application is being checked.'}</Banner> : (
         <div>
           <button className={`px-6 py-3 ${btn}`} onClick={handOver}>Submit for verification</button>
-          {!sum.complete && <p className="mt-2 text-xs text-[#191919]/60">{sum.missing.length} item(s) still missing. We will list them if you submit now.</p>}
+          {!sum.complete && <p className="mt-2 text-xs opacity-60">{sum.missing.length} item(s) still missing. We will list them if you submit now.</p>}
         </div>
       )}
     </div>
@@ -257,13 +257,13 @@ export default function Intake({ user }: { user: AuthUser | null }) {
       <div className="grid gap-6">
         {!authConfigured && <Banner>This page needs the Supabase connection. Fill in <span className="font-mono">VITE_SUPABASE_URL</span> and <span className="font-mono">VITE_SUPABASE_ANON_KEY</span>.</Banner>}
         {authConfigured && !user && <Banner><a className="underline" href="#/login">Log in</a> to start. You will only ever see your own applications.</Banner>}
-        {err && <p className="text-sm text-red-700">{err}</p>}
+        {err && <p className="text-sm text-red-300">{err}</p>}
         {user && authConfigured && (open ? <CaseView c={open} onBack={() => setOpen(null)} /> : (
           <>
             {cases && cases.length > 0 && (
               <Card><Label>Your applications</Label>
                 <ul className="mt-3 grid gap-2">{cases.map((c) => (
-                  <li key={c.id}><button className="underline text-sm" onClick={() => setOpen(c)}>{c.business_name}</button> <span className="text-xs text-[#191919]/60">{c.business_type.replace('_', ' ')}</span></li>
+                  <li key={c.id}><button className="underline text-sm" onClick={() => setOpen(c)}>{c.business_name}</button> <span className="text-xs opacity-60">{c.business_type.replace('_', ' ')}</span></li>
                 ))}</ul>
               </Card>
             )}

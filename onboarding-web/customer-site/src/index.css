@@ -2,10 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body { background: #ffffff; }
+html, body { background: #0E1B2C; }
 body {
   font-family: 'Inter', sans-serif;
-  color: #191919;
+  color: #0E1B2C;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

@@ -1,5 +1,4 @@
 import { FormEvent, useEffect, useState } from 'react'
-import BoomerangVideoBg from '../BoomerangVideoBg'
 import { AuthUser, passwordLoginAllowed, signInWithGoogle, signInWithPassword } from '../lib/auth'
 import { btn, Label } from '../ui'
 
@@ -35,20 +34,19 @@ export default function Login({ user }: { user: AuthUser | null }) {
 
   return (
     <section className="relative flex items-center justify-center overflow-hidden min-h-screen px-4">
-      <BoomerangVideoBg />
-      <div className="relative z-10 w-full max-w-sm bg-white/90 backdrop-blur-sm border border-gray-200 shadow-sm p-6 sm:p-8">
+      <div className="w-full max-w-sm bg-[#F7F4EC] text-[#0E1B2C] rounded-xl shadow-sm p-6 sm:p-8">
         <Label>Log in</Label>
         <h1 className="mt-3 font-serif text-3xl tracking-tight leading-tight">{user ? 'You are logged in' : 'Log in with your Google account'}</h1>
         {user ? (
-          <p className="mt-4 text-sm text-[#191919]/70">Signed in as {user.email}. <a className="underline" href="#/intake">Continue</a>.</p>
+          <p className="mt-4 text-sm opacity-70">Signed in as {user.email}. <a className="underline" href="#/intake">Continue</a>.</p>
         ) : (
           <div className="mt-5 grid gap-3">
-            <button type="button" onClick={google} disabled={busy} className="flex items-center justify-center gap-3 border border-gray-300 bg-white py-3 text-sm font-medium hover:bg-[#F4F3F3] transition-colors duration-200 disabled:opacity-60">
+            <button type="button" onClick={google} disabled={busy} className="flex items-center justify-center gap-3 border border-gray-300 bg-white py-3 text-sm font-medium hover:bg-[#ECE8DD] transition-colors duration-200 disabled:opacity-60">
               {GOOGLE_G}{busy ? 'Please wait...' : 'Continue with Google'}
             </button>
             {passwordLoginAllowed && (
               <form onSubmit={demoSubmit} className="grid gap-3 border-t border-gray-200 pt-3">
-                <p className="text-xs text-[#191919]/50">Local demo only: the stand-in has no Google.</p>
+                <p className="text-xs opacity-50">Local demo only: the stand-in has no Google.</p>
                 <input className={field} type="email" required placeholder="Email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 <input className={field} type="password" required placeholder="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 <button className={`py-3 ${btn}`} disabled={busy}>Log in</button>
@@ -57,7 +55,7 @@ export default function Login({ user }: { user: AuthUser | null }) {
             {msg && <p className="text-sm text-red-700">{msg}</p>}
           </div>
         )}
-        <p className="mt-5 text-xs text-[#191919]/40">We use your Google account only to know who you are. We never see your Google password. <a className="underline" href="/privacy.html">Privacy policy</a></p>
+        <p className="mt-5 text-xs opacity-40">We use your Google account only to know who you are. We never see your Google password. <a className="underline" href="/privacy.html">Privacy policy</a></p>
       </div>
     </section>
   )

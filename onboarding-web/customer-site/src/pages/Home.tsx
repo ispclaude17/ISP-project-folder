@@ -24,7 +24,7 @@ export default function Home() {
       </DocStack>
 
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 py-12">
-        <div className="bg-[#F7F4EC] rounded-xl px-5 sm:px-8 md:px-12 py-8 sm:py-12">
+        <div className="bg-[#F7F4EC] text-[#0E1B2C] rounded-xl px-5 sm:px-8 md:px-12 py-8 sm:py-12">
           <div className="grid md:grid-cols-2 gap-6 sm:gap-8 md:gap-16">
             <div>
               <Label>What happens next?</Label>
@@ -34,7 +34,7 @@ export default function Home() {
               </h2>
             </div>
             <div className="flex items-end">
-              <p className="text-sm md:text-[15px] text-[#191919]/70 leading-relaxed">
+              <p className="text-sm md:text-[15px] opacity-70 leading-relaxed">
                 Your documents are checked against each other for mismatches. A bank analyst reviews anything unusual, and you get a plain-language letter with the outcome.
               </p>
             </div>
@@ -48,8 +48,8 @@ export default function Home() {
                 className="group flex items-center justify-between bg-[#ECE8DD] hover:bg-[#E2DDCF] transition-all duration-200 cursor-pointer px-4 sm:px-6 py-3.5 sm:py-4 text-sm"
               >
                 <span>
-                  <span className="text-[#191919]/40">{n}</span>
-                  <span className="mx-2 text-[#191919]/30">/</span>
+                  <span className="opacity-40">{n}</span>
+                  <span className="mx-2 opacity-30">/</span>
                   <span className="font-medium">{label}</span>
                 </span>
                 <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-gray-700 group-hover:translate-x-0.5 transition-all duration-200" />

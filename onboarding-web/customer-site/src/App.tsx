@@ -13,7 +13,7 @@ export default function App() {
   const route = useRoute()
   const user = useAuth()
   return (
-    <div className="min-h-screen bg-white overflow-x-clip">
+    <div className="min-h-screen bg-[#0E1B2C] overflow-x-clip">
       <Nav route={route} user={user} />
       {route === 'home' && <Home />}
       {route === 'how' && <How />}
@@ -23,7 +23,7 @@ export default function App() {
       {route === 'about' && <About />}
       {route === 'login' && <Login user={user} />}
       {route !== 'home' && route !== 'login' && (
-        <footer className="max-w-5xl mx-auto px-6 sm:px-10 pb-10 text-xs text-[#191919]/40">
+        <footer className="max-w-5xl mx-auto px-6 sm:px-10 pb-10 text-xs text-[#F4F1EA]/40">
           Not financial advice. <a className="underline" href="/privacy.html">Privacy policy</a>
         </footer>
       )}
