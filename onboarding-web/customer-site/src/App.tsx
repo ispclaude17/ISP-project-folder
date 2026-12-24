@@ -5,6 +5,7 @@ import Home from './pages/Home'
 import How from './pages/How'
 import Trust from './pages/Trust'
 import About from './pages/About'
+import Pricing from './pages/Pricing'
 import Login from './pages/Login'
 import Intake from './pages/Intake'
 import Status from './pages/Status'
@@ -20,6 +21,7 @@ export default function App() {
       {route === 'intake' && <Intake user={user} />}
       {route === 'status' && <Status user={user} />}
       {route === 'trust' && <Trust />}
+      {route === 'pricing' && <Pricing />}
       {route === 'about' && <About />}
       {route === 'login' && <Login user={user} />}
       {route !== 'home' && route !== 'login' && (
