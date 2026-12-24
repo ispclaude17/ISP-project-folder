@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .matching import normalise, similarity, status_for
+from .matching import numbers_clash, normalise, similarity, status_for
 
 RULE_TYPES = ("abbreviation", "spacing", "word_order", "spelling_variant")  # the closed list
 FIELD_KINDS = ("name", "address", "either")
@@ -105,6 +105,8 @@ def compare(values: list[str], measure: str, bands: tuple[float, float], busines
     """Similarity of the lowest pair, and the status. Rules apply only to a `needs_review` and only ever give `verified`."""
     low = min(similarity(a, b) for i, a in enumerate(values) for b in values[i + 1 :])
     status = status_for(low, *bands)
+    if measure == "address" and any(numbers_clash(a, b) for i, a in enumerate(values) for b in values[i + 1 :]):
+        return Comparison(low, "mismatch", "The shop, plot or PIN code numbers differ.")
     if status != "needs_review":
         return Comparison(low, status, None)
     active = rules.active(measure, business_type)

@@ -512,3 +512,16 @@ def test_a_flag_reason_is_trimmed_and_cleaned() -> None:
 
 def test_without_a_model_the_step_is_not_run() -> None:
     assert run(clean_readings()).model_step == "not_run"
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [("Shop 90, Ring Road, Surat, Gujarat 395002", "mismatch"),
+     ("Shop 9, Ring Road, Surat, Gujarat 395007", "mismatch"),
+     ("Ring Road, Surat, Gujarat 395002", "needs_review"),  # a number left out is not a different number
+     ("Shop 9, Ring Road, Surat, Gujarat 395 002", "verified")],
+)
+def test_a_different_shop_number_or_pin_code_is_a_mismatch(address: str, expected: str) -> None:
+    result = run(replaced(clean_readings(), "premises_proof", holder_name="Sharma Traders", address=address))
+
+    assert status_of(result, "address_agrees") == expected
