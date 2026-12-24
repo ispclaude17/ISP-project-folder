@@ -15,7 +15,7 @@ export default function Nav({ route, user }: { route: Route; user: AuthUser | nu
           Onboarding Checker{BRAND_SUFFIX && <span className="font-normal opacity-50"> {BRAND_SUFFIX}</span>}
         </span>
       </a>
-      <div className="hidden md:flex items-center gap-8">
+      <div className="hidden md:flex items-center gap-4 xl:gap-8">
         {NAV_LINKS.map(([r, l]) => (
           <a key={r} href={`#/${r}`} className={`text-sm transition-colors duration-200 ${route === r ? ink : soft}`}>{l}</a>
         ))}
@@ -23,7 +23,7 @@ export default function Nav({ route, user }: { route: Route; user: AuthUser | nu
       <div className="flex-1 flex justify-end items-center gap-4">
         {user ? (
           <>
-            <span className={`hidden sm:inline text-sm opacity-50 ${ink}`}>{user.email}</span>
+            <span className={`hidden xl:inline text-sm opacity-50 ${ink}`}>{user.email}</span>
             <button onClick={signOut} className={`text-sm transition-colors duration-200 ${soft}`}>Sign out</button>
           </>
         ) : (
